@@ -1,0 +1,2408 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>家裡客廳・心情溫度計與正念療癒空間</title>
+  <meta name="description" content="3D 家裡客廳互動空間：心情溫度計（BSRS-5）自我覺察、正念呼吸引導、西藏頌缽音療與療癒聲景。" />
+
+  <!-- PWA：Web App Manifest、主題色與圖示 -->
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#1c1917" />
+  <meta name="color-scheme" content="light" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="心情溫度計" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="application-name" content="心情溫度計" />
+  <link rel="icon" type="image/svg+xml" href="icons/favicon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Noto Sans TC Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&display=swap" rel="stylesheet" />
+  <!-- Three.js r128 & OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <!-- Tone.js v14.8.49 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #1c1917;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      z-index: 1;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+    }
+    /* Glassmorphism UI */
+    .glass-panel {
+      background: rgba(255, 252, 247, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.65);
+      box-shadow: 0 10px 30px rgba(41, 37, 36, 0.14);
+    }
+    .glass-dark {
+      background: rgba(28, 25, 23, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    }
+    /* Custom scrollbar for panels */
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(0,0,0,0.04);
+      border-radius: 999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(168, 162, 158, 0.55);
+      border-radius: 999px;
+    }
+    /* Toast animation */
+    @keyframes fadeSlideUp {
+      0% { opacity: 0; transform: translate(-50%, 16px); }
+      100% { opacity: 1; transform: translate(-50%, 0); }
+    }
+    .toast-anim {
+      animation: fadeSlideUp 0.28s ease-out forwards;
+    }
+    /* Range slider styling */
+    input[type="range"] {
+      accent-color: #d97706;
+    }
+
+    /* =====================================================================
+       RWD 響應式設定
+       - 安全區域（瀏海 / 動態島 / Home 指示條）
+       - 手機直向：功能面板改為底部抽屜 (Bottom Sheet)
+       - 手機橫向（矮螢幕）：精簡標頭、面板貼頂
+       - 超窄螢幕（≤ 380px）：底部導覽改為「圖示＋小字」直排
+       ===================================================================== */
+    :root {
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-right: env(safe-area-inset-right, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-left: env(safe-area-inset-left, 0px);
+      --dock-h: 3.6rem;           /* 底部導覽列高度（含間距） */
+    }
+    html, body {
+      height: 100dvh;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior: none;
+    }
+    button { touch-action: manipulation; }
+
+    /* 隱藏水平捲軸（鏡頭快捷列） */
+    .no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+
+    /* 依安全區域位移浮動元件 */
+    #app-header {
+      top: calc(0.75rem + var(--safe-top));
+      left: calc(0.75rem + var(--safe-left));
+      right: calc(0.75rem + var(--safe-right));
+    }
+    #nav-dock { bottom: calc(0.75rem + var(--safe-bottom)); }
+    #dialogue-box, #toast { bottom: calc(5rem + var(--safe-bottom)); }
+    #side-panel {
+      right: calc(0.75rem + var(--safe-right));
+      bottom: calc(5rem + var(--safe-bottom));
+      top: calc(6rem + var(--safe-top));
+    }
+    #side-panel > .panel-body { min-height: 0; overscroll-behavior: contain; }
+
+    /* 手機直向：底部抽屜 */
+    @media (max-width: 639.98px) {
+      #side-panel {
+        top: auto;
+        left: calc(0.75rem + var(--safe-left));
+        right: calc(0.75rem + var(--safe-right));
+        bottom: calc(var(--dock-h) + 1.1rem + var(--safe-bottom));
+        width: auto;
+        height: auto;
+        max-height: min(64dvh, calc(100dvh - 8.5rem - var(--safe-top) - var(--safe-bottom)));
+        border-radius: 1.5rem;
+        animation: sheetUp 0.24s ease-out;
+      }
+      #dialogue-box { bottom: calc(var(--dock-h) + 1.1rem + var(--safe-bottom)); }
+    }
+    @keyframes sheetUp {
+      from { transform: translateY(24px); opacity: 0; }
+      to   { transform: translateY(0); opacity: 1; }
+    }
+
+    /* 平板直向：面板加寬到可讀寬度 */
+    @media (min-width: 640px) and (max-width: 1023.98px) and (orientation: portrait) {
+      #side-panel { width: min(440px, calc(100vw - 1.5rem)); }
+    }
+
+    /* 手機橫向 / 矮螢幕：精簡版面 */
+    @media (max-height: 520px) and (orientation: landscape) {
+      #app-header .header-sub { display: none; }
+      #app-header h1 { font-size: 0.8rem; }
+      #side-panel {
+        top: calc(0.5rem + var(--safe-top));
+        bottom: calc(0.5rem + var(--safe-bottom));
+        width: min(360px, 48vw);
+        max-height: none;
+        z-index: 35;
+      }
+      #nav-dock {
+        left: calc(0.75rem + var(--safe-left));
+        transform: none;
+        bottom: calc(0.5rem + var(--safe-bottom));
+      }
+      #dialogue-box { bottom: calc(4.25rem + var(--safe-bottom)); }
+      .cam-btn { padding-top: 0.25rem; padding-bottom: 0.25rem; }
+      #nav-dock { gap: 0.15rem; padding: 0.3rem; max-width: calc(52vw - 1.5rem); }
+      #nav-dock .nav-btn {
+        flex-direction: column;
+        gap: 0;
+        padding: 0.25rem 0.6rem;
+        font-size: 10px;
+        line-height: 1.15;
+      }
+    }
+
+    /* 超窄螢幕：導覽改為直排小圖示 */
+    @media (max-width: 380px) {
+      #nav-dock { gap: 0.15rem; padding: 0.3rem; }
+      #nav-dock .nav-btn {
+        flex-direction: column;
+        gap: 0.05rem;
+        padding: 0.35rem 0.55rem;
+        font-size: 10px;
+        line-height: 1.15;
+      }
+      #nav-dock .nav-btn span:first-child { font-size: 1.05rem; }
+      #app-header .hide-xs { display: none; }
+      #app-header h1 { font-size: 0.78rem; }
+    }
+
+    /* 大螢幕：面板稍寬 */
+    @media (min-width: 1536px) {
+      #side-panel { width: 440px; }
+    }
+
+    /* 減少動態偏好 */
+    @media (prefers-reduced-motion: reduce) {
+      .toast-anim, #side-panel { animation: none !important; }
+      * { transition-duration: 0.01ms !important; }
+    }
+
+    /* 以 App 模式（已安裝 PWA）開啟時隱藏安裝按鈕 */
+    @media (display-mode: standalone) {
+      #btn-install { display: none !important; }
+    }
+  </style>
+</head>
+<body class="text-stone-800">
+
+  <!-- 3D Scene Container -->
+  <div id="canvas-container"></div>
+
+  <!-- Top Header & Camera Presets Bar -->
+  <header id="app-header" class="fixed top-3 left-3 right-3 z-20 pointer-events-none flex flex-col gap-2">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <!-- Brand / Title Pill -->
+      <div class="glass-panel pointer-events-auto rounded-2xl px-3.5 py-2 flex items-center gap-2.5 max-w-full">
+        <span class="text-xl" aria-hidden="true">🏡</span>
+        <div class="leading-tight">
+          <h1 class="text-sm sm:text-base font-bold text-stone-800 tracking-wide">家裡客廳・心情溫度計與正念療癒空間</h1>
+          <p class="header-sub text-[11px] text-stone-500 hidden sm:block">點擊人物、橘貓、頌缽或家電互動｜拖曳旋轉・滾輪/雙指縮放</p>
+        </div>
+      </div>
+
+      <!-- Quick Right Controls: Reset View, Audio, Atmosphere -->
+      <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+        <button id="btn-reset-view" onclick="focusCamera('panorama')"
+          class="bg-amber-600 hover:bg-amber-700 active:scale-95 text-white text-xs sm:text-sm font-medium px-3.5 py-2 rounded-xl shadow-md transition flex items-center gap-1.5">
+          <span>🔭</span><span class="hide-xs">回到全景</span>
+        </button>
+        <button id="btn-install" onclick="installPWA()"
+          class="hidden glass-panel hover:bg-white active:scale-95 text-amber-800 text-xs sm:text-sm font-medium px-3 py-2 rounded-xl transition flex items-center gap-1"
+          title="安裝為 App">
+          <span>📲</span><span class="hidden sm:inline">安裝 App</span>
+        </button>
+        <button id="btn-mute" onclick="toggleMasterMute()"
+          class="glass-panel hover:bg-white active:scale-95 text-stone-700 text-xs sm:text-sm font-medium px-3 py-2 rounded-xl transition flex items-center gap-1"
+          title="開關聲音">
+          <span id="mute-icon">🔊</span><span class="hidden sm:inline" id="mute-label">音效開</span>
+        </button>
+        <button onclick="togglePanel('env')"
+          class="glass-panel hover:bg-white active:scale-95 text-stone-700 text-xs sm:text-sm font-medium px-3 py-2 rounded-xl transition flex items-center gap-1"
+          title="光影與環境控制">
+          <span>🌤️</span><span class="hidden md:inline">氛圍與家電</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Camera Presets Strip (Scrollable on small screens) -->
+    <div class="flex items-center gap-1.5 overflow-x-auto pb-1 pointer-events-auto no-scrollbar">
+      <button onclick="focusCamera('panorama')" class="cam-btn glass-dark text-amber-100 hover:bg-stone-800 text-xs px-3 py-1.5 rounded-full whitespace-nowrap transition">🏠 客廳全景</button>
+      <button onclick="focusCamera('tv')" class="cam-btn glass-dark text-stone-100 hover:bg-stone-800 text-xs px-3 py-1.5 rounded-full whitespace-nowrap transition">📺 心情溫度計電視</button>
+      <button onclick="focusCamera('breath')" class="cam-btn glass-dark text-stone-100 hover:bg-stone-800 text-xs px-3 py-1.5 rounded-full whitespace-nowrap transition">🫧 正念呼吸角</button>
+      <button onclick="focusCamera('bowl')" class="cam-btn glass-dark text-stone-100 hover:bg-stone-800 text-xs px-3 py-1.5 rounded-full whitespace-nowrap transition">🔔 頌缽療癒桌</button>
+      <button onclick="focusCamera('sofa')" class="cam-btn glass-dark text-stone-100 hover:bg-stone-800 text-xs px-3 py-1.5 rounded-full whitespace-nowrap transition">🛋️ 沙發談心區</button>
+    </div>
+  </header>
+
+  <!-- Character Dialogue Bubble (Floating Bottom-Left / Center on Mobile) -->
+  <div id="dialogue-box" class="fixed bottom-20 left-3 right-3 sm:left-4 sm:right-auto sm:w-96 z-30 hidden">
+    <div class="glass-panel rounded-2xl p-4 border-l-4 border-amber-500 shadow-xl">
+      <div class="flex items-start justify-between gap-2 mb-1.5">
+        <div class="flex items-center gap-2">
+          <span id="dlg-avatar" class="text-2xl">👩🏻</span>
+          <div>
+            <h3 id="dlg-name" class="font-bold text-stone-800 text-sm">小晴</h3>
+            <p id="dlg-role" class="text-[11px] text-amber-700">心理陪伴師・溫暖家人</p>
+          </div>
+        </div>
+        <button onclick="closeDialogue()" class="text-stone-400 hover:text-stone-700 text-lg leading-none px-1">&times;</button>
+      </div>
+      <p id="dlg-text" class="text-xs sm:text-sm text-stone-700 leading-relaxed mb-3"></p>
+      <div id="dlg-actions" class="flex flex-wrap gap-2"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-40 hidden pointer-events-none">
+    <div class="glass-dark text-amber-50 text-xs sm:text-sm px-4 py-2 rounded-full shadow-lg whitespace-nowrap">
+      <span id="toast-msg"></span>
+    </div>
+  </div>
+
+  <!-- Collapsible Side Feature Panel (Right Side on Desktop, Bottom Sheet on Mobile) -->
+  <aside id="side-panel" class="fixed right-3 top-24 bottom-20 w-[calc(100vw-1.5rem)] sm:w-[400px] z-30 hidden flex-col glass-panel rounded-3xl overflow-hidden transition-all">
+    <!-- Panel Header -->
+    <div class="flex items-center justify-between px-4 py-3 bg-amber-50/80 border-b border-amber-200/60">
+      <div class="flex items-center gap-2">
+        <span id="panel-icon" class="text-xl">🌡️</span>
+        <h2 id="panel-title" class="font-bold text-stone-800 text-base">心情溫度計測量 (BSRS-5)</h2>
+      </div>
+      <button onclick="closePanel()" class="w-8 h-8 rounded-full hover:bg-amber-200/60 flex items-center justify-center text-stone-600 transition" title="收合面板">✕</button>
+    </div>
+
+    <!-- Panel Content Container -->
+    <div class="panel-body flex-1 overflow-y-auto custom-scroll p-4 space-y-4">
+
+      <!-- 1. MOOD THERMOMETER (BSRS-5) VIEW -->
+      <section id="view-mood" class="space-y-4 hidden">
+        <div class="bg-white/80 rounded-2xl p-3 border border-stone-200/80">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-xs font-medium text-stone-500">目前心情溫度計總分</span>
+            <span id="mood-badge" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">一般正常</span>
+          </div>
+          <div class="flex items-baseline gap-2">
+            <span id="mood-score-num" class="text-3xl font-bold text-stone-800">0</span>
+            <span class="text-xs text-stone-500">/ 20 分（前五題加總）</span>
+          </div>
+          <div class="w-full h-2.5 bg-stone-200 rounded-full overflow-hidden mt-2">
+            <div id="mood-bar-fill" class="h-full bg-emerald-500 transition-all duration-300" style="width: 5%"></div>
+          </div>
+        </div>
+
+        <p class="text-xs text-stone-600 leading-relaxed">
+          請回想<strong>最近一星期（含今天）</strong>，下列問題讓您感到困擾或苦惱的程度：<br/>
+          <span class="text-stone-400">0=完全沒有、1=輕微、2=中等程度、3=厲害、4=非常厲害</span>
+        </p>
+
+        <!-- BSRS-5 Questions -->
+        <div id="bsrs-questions" class="space-y-3"></div>
+
+        <!-- Submit & Save -->
+        <div class="flex gap-2">
+          <button onclick="saveMoodRecord()" class="flex-1 bg-amber-600 hover:bg-amber-700 text-white text-sm font-medium py-2.5 rounded-xl shadow transition">
+            💾 儲存本次量測並同步至 3D 電視
+          </button>
+        </div>
+
+        <!-- Gentle Care Alert for Q6 >= 2 or High Score -->
+        <div id="mood-care-box" class="hidden bg-rose-50 border border-rose-200 rounded-2xl p-3.5 text-xs text-rose-900 space-y-1.5">
+          <div class="font-bold text-rose-700 flex items-center gap-1.5"><span>💛</span><span>溫柔關懷提醒</span></div>
+          <p id="mood-care-msg" class="leading-relaxed"></p>
+        </div>
+
+        <!-- Positive Feedback & Micro Actions -->
+        <div class="bg-amber-50/90 border border-amber-200/80 rounded-2xl p-3.5 space-y-2.5">
+          <h3 class="text-sm font-bold text-amber-900 flex items-center gap-1.5"><span>✨</span><span>給您的正向陪伴與暖心微行動</span></h3>
+          <p id="mood-advice-text" class="text-xs text-stone-700 leading-relaxed"></p>
+          <div id="micro-actions-list" class="space-y-1.5 pt-1"></div>
+        </div>
+
+        <!-- Positive Energy Card Drawer -->
+        <div class="bg-white/85 border border-stone-200 rounded-2xl p-3.5 space-y-2">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-stone-800">🃏 正向能量小卡</h3>
+            <button onclick="drawEnergyCard()" class="text-xs bg-amber-100 hover:bg-amber-200 text-amber-900 font-medium px-3 py-1 rounded-full transition">抽一張小卡</button>
+          </div>
+          <div id="energy-card-display" class="bg-gradient-to-br from-amber-50 to-orange-50 rounded-xl p-3 text-xs sm:text-sm text-stone-700 italic text-center border border-amber-100">
+            「你不需要一次解決所有事，只要溫柔地照顧好現在的呼吸就夠了。」
+          </div>
+        </div>
+
+        <!-- Taiwan Care Resources -->
+        <div class="bg-stone-100/90 rounded-2xl p-3 text-[11px] text-stone-600 space-y-1">
+          <div class="font-bold text-stone-700">📞 台灣免費專業心理關懷資源（隨時都在）</div>
+          <div>• 衛福部 24 小時安心專線：<strong>1925</strong>（依舊愛我）</div>
+          <div>• 生命線協談專線：<strong>1995</strong>｜張老師專線：<strong>1980</strong></div>
+        </div>
+      </section>
+
+      <!-- 2. BREATHING INTERACTION VIEW -->
+      <section id="view-breath" class="space-y-4 hidden">
+        <div class="grid grid-cols-3 gap-1.5">
+          <button onclick="setBreathMode('478')" id="bmode-478" class="bmode-btn bg-amber-600 text-white text-xs font-medium py-2 px-1 rounded-xl transition">4-7-8<br/><span class="text-[10px] opacity-85">舒壓放鬆</span></button>
+          <button onclick="setBreathMode('4444')" id="bmode-4444" class="bmode-btn bg-white text-stone-700 border border-stone-200 text-xs font-medium py-2 px-1 rounded-xl transition">4-4-4-4<br/><span class="text-[10px] opacity-75">方塊專注</span></button>
+          <button onclick="setBreathMode('426')" id="bmode-426" class="bmode-btn bg-white text-stone-700 border border-stone-200 text-xs font-medium py-2 px-1 rounded-xl transition">4-2-6<br/><span class="text-[10px] opacity-75">柔和助眠</span></button>
+        </div>
+
+        <!-- Progress Ring -->
+        <div class="flex flex-col items-center justify-center py-2">
+          <div class="relative w-40 h-40 flex items-center justify-center">
+            <svg class="w-full h-full -rotate-90" viewBox="0 0 120 120">
+              <circle cx="60" cy="60" r="52" fill="none" stroke="#e7e5e4" stroke-width="8" />
+              <circle id="breath-ring" cx="60" cy="60" r="52" fill="none" stroke="#14b8a6" stroke-width="8" stroke-linecap="round"
+                stroke-dasharray="326.7" stroke-dashoffset="326.7" class="transition-all duration-100" />
+            </svg>
+            <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
+              <span id="breath-phase-label" class="text-lg font-bold text-teal-700">準備開始</span>
+              <span id="breath-timer-num" class="text-2xl font-bold text-stone-800 mt-0.5">--</span>
+            </div>
+          </div>
+          <p class="text-xs text-stone-500 mt-2">已完成回合：<strong id="breath-cycles" class="text-teal-700">0</strong> 回合</p>
+        </div>
+
+        <div class="flex gap-2">
+          <button id="btn-breath-toggle" onclick="toggleBreathing()" class="flex-1 bg-teal-600 hover:bg-teal-700 text-white font-medium py-2.5 rounded-xl shadow transition">
+            ▶ 開始呼吸引導
+          </button>
+          <button onclick="resetBreathing()" class="px-4 bg-stone-200 hover:bg-stone-300 text-stone-700 font-medium py-2.5 rounded-xl transition">
+            重置
+          </button>
+        </div>
+
+        <div class="bg-teal-50/80 border border-teal-200/70 rounded-2xl p-3 text-xs text-teal-900 leading-relaxed">
+          💡 啟動後，客廳窗邊的<strong>正念呼吸光球</strong>與<strong>阿明</strong>會與您的吸氣、屏氣、吐氣節奏完全同步，並搭配 Tone.js 溫柔音訊引導。
+        </div>
+      </section>
+
+      <!-- 3. SINGING BOWL VIEW -->
+      <section id="view-bowl" class="space-y-4 hidden">
+        <div class="bg-amber-50/90 border border-amber-200 rounded-2xl p-3 text-xs text-amber-900 leading-relaxed">
+          🔔 您可以直接點擊 3D 茶几上的<strong>銅製西藏頌缽</strong>，或使用下方按鈕敲擊與開啟「繞缽共鳴」。音訊採多重非整數泛音加法合成，並即時投影於牆面聲學示波器。
+        </div>
+
+        <div>
+          <label class="text-xs font-bold text-stone-600 block mb-2">選擇療癒共振頻率</label>
+          <div class="grid grid-cols-1 gap-1.5" id="bowl-freq-list">
+            <button onclick="setBowlFreq(174)" data-freq="174" class="freq-btn flex justify-between items-center px-3 py-2 rounded-xl border border-stone-200 bg-white text-xs text-stone-700 hover:bg-amber-50 transition">
+              <span class="font-bold">174 Hz</span><span>舒緩安定・釋放緊繃</span>
+            </button>
+            <button onclick="setBowlFreq(256)" data-freq="256" class="freq-btn flex justify-between items-center px-3 py-2 rounded-xl border border-stone-200 bg-white text-xs text-stone-700 hover:bg-amber-50 transition">
+              <span class="font-bold">256 Hz</span><span>根基平衡・安穩落地</span>
+            </button>
+            <button onclick="setBowlFreq(432)" data-freq="432" class="freq-btn flex justify-between items-center px-3 py-2 rounded-xl border-2 border-amber-500 bg-amber-50 text-xs text-amber-900 font-medium transition">
+              <span class="font-bold">432 Hz</span><span>自然和諧・澄澈寧靜</span>
+            </button>
+            <button onclick="setBowlFreq(528)" data-freq="528" class="freq-btn flex justify-between items-center px-3 py-2 rounded-xl border border-stone-200 bg-white text-xs text-stone-700 hover:bg-amber-50 transition">
+              <span class="font-bold">528 Hz</span><span>溫柔修復・轉化壓力</span>
+            </button>
+            <button onclick="setBowlFreq(639)" data-freq="639" class="freq-btn flex justify-between items-center px-3 py-2 rounded-xl border border-stone-200 bg-white text-xs text-stone-700 hover:bg-amber-50 transition">
+              <span class="font-bold">639 Hz</span><span>心輪連結・自我慈悲</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="strikeSingingBowl()" class="bg-amber-600 hover:bg-amber-700 active:scale-95 text-white font-medium py-3 rounded-xl shadow transition">
+            🥁 敲擊頌缽
+          </button>
+          <button id="btn-rim-rub" onclick="toggleBowlRub()" class="bg-stone-800 hover:bg-stone-900 active:scale-95 text-amber-100 font-medium py-3 rounded-xl shadow transition">
+            🌀 繞缽共鳴：關
+          </button>
+        </div>
+
+        <!-- Auto Strike Meditation Timer -->
+        <div class="bg-white/80 border border-stone-200 rounded-2xl p-3 space-y-2">
+          <div class="text-xs font-bold text-stone-700">⏱️ 自動定時敲缽（冥想模式）</div>
+          <div class="grid grid-cols-3 gap-1.5">
+            <button onclick="setAutoBowl(0)" id="autobowl-0" class="autobowl-btn bg-stone-800 text-white text-xs py-1.5 rounded-lg">關閉</button>
+            <button onclick="setAutoBowl(8)" id="autobowl-8" class="autobowl-btn bg-stone-100 text-stone-700 text-xs py-1.5 rounded-lg">每 8 秒</button>
+            <button onclick="setAutoBowl(12)" id="autobowl-12" class="autobowl-btn bg-stone-100 text-stone-700 text-xs py-1.5 rounded-lg">每 12 秒</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. ENVIRONMENT, LIGHTING & SOUNDSCAPE VIEW -->
+      <section id="view-env" class="space-y-4 hidden">
+        <!-- Lighting Atmosphere -->
+        <div class="space-y-2">
+          <h3 class="text-xs font-bold text-stone-600">🌤️ 客廳光影與窗外天色</h3>
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="setAtmosphere('morning')" id="atmo-morning" class="atmo-btn bg-amber-600 text-white text-xs py-2 rounded-xl font-medium transition">🌅 晨光暖陽</button>
+            <button onclick="setAtmosphere('afternoon')" id="atmo-afternoon" class="atmo-btn bg-white border border-stone-200 text-stone-700 text-xs py-2 rounded-xl font-medium transition">☀️ 午後微風</button>
+            <button onclick="setAtmosphere('sunset')" id="atmo-sunset" class="atmo-btn bg-white border border-stone-200 text-stone-700 text-xs py-2 rounded-xl font-medium transition">🌇 黃昏暮色</button>
+            <button onclick="setAtmosphere('night')" id="atmo-night" class="atmo-btn bg-white border border-stone-200 text-stone-700 text-xs py-2 rounded-xl font-medium transition">🌌 靜謐星夜</button>
+          </div>
+        </div>
+
+        <!-- Smart Home Appliances -->
+        <div class="space-y-2">
+          <h3 class="text-xs font-bold text-stone-600">🏠 客廳動態物品控制（亦可直接點擊 3D 物品）</h3>
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <button onclick="cycleFanSpeed()" id="ctrl-fan" class="bg-white border border-stone-200 hover:bg-amber-50 py-2 px-2.5 rounded-xl text-left transition">🌀 吊扇：微風</button>
+            <button onclick="toggleFloorLamp()" id="ctrl-lamp" class="bg-white border border-stone-200 hover:bg-amber-50 py-2 px-2.5 rounded-xl text-left transition">💡 立燈：開啟</button>
+            <button onclick="cycleDiffuserColor()" id="ctrl-diffuser" class="bg-white border border-stone-200 hover:bg-amber-50 py-2 px-2.5 rounded-xl text-left transition">💨 水氧機：薰衣草</button>
+            <button onclick="toggleRobotVacuum()" id="ctrl-robot" class="bg-white border border-stone-200 hover:bg-amber-50 py-2 px-2.5 rounded-xl text-left transition">🤖 掃地機：清掃中</button>
+          </div>
+        </div>
+
+        <!-- Ambient Soundscapes -->
+        <div class="space-y-2">
+          <h3 class="text-xs font-bold text-stone-600">🎧 Tone.js 程序化療癒環境聲景</h3>
+          <div class="space-y-2">
+            <button onclick="toggleAmbient('rain')" id="amb-rain" class="w-full flex items-center justify-between bg-white border border-stone-200 px-3 py-2.5 rounded-xl text-xs transition">
+              <span>🌧️ 窗外細雨聲</span><span class="status-tag text-stone-400">關閉</span>
+            </button>
+            <button onclick="toggleAmbient('wind')" id="amb-wind" class="w-full flex items-center justify-between bg-white border border-stone-200 px-3 py-2.5 rounded-xl text-xs transition">
+              <span>🍃 微風白噪音</span><span class="status-tag text-stone-400">關閉</span>
+            </button>
+            <button onclick="toggleAmbient('chime')" id="amb-chime" class="w-full flex items-center justify-between bg-white border border-stone-200 px-3 py-2.5 rounded-xl text-xs transition">
+              <span>🎐 柔和療癒風鈴</span><span class="status-tag text-stone-400">關閉</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Master Volume -->
+        <div class="bg-white/80 border border-stone-200 rounded-2xl p-3 space-y-1.5">
+          <div class="flex justify-between text-xs font-medium text-stone-700">
+            <span>🔊 主音量控制</span>
+            <span id="vol-label">75%</span>
+          </div>
+          <input type="range" id="master-volume" min="0" max="100" value="75" oninput="setMasterVolume(this.value)" class="w-full" />
+        </div>
+      </section>
+
+    </div>
+  </aside>
+
+  <!-- Bottom Floating Navigation Dock -->
+  <nav id="nav-dock" class="fixed bottom-3 left-1/2 -translate-x-1/2 z-30 glass-panel rounded-2xl p-1.5 flex items-center gap-1 sm:gap-2 shadow-xl max-w-[96vw]">
+    <button onclick="togglePanel('mood')" id="nav-mood" class="nav-btn flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-medium text-stone-700 hover:bg-amber-100/80 transition whitespace-nowrap">
+      <span>🌡️</span><span>心情溫度計</span>
+    </button>
+    <button onclick="togglePanel('breath')" id="nav-breath" class="nav-btn flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-medium text-stone-700 hover:bg-teal-100/80 transition whitespace-nowrap">
+      <span>🫧</span><span>調整呼吸</span>
+    </button>
+    <button onclick="togglePanel('bowl')" id="nav-bowl" class="nav-btn flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-medium text-stone-700 hover:bg-amber-100/80 transition whitespace-nowrap">
+      <span>🔔</span><span>頌缽音療</span>
+    </button>
+    <button onclick="togglePanel('env')" id="nav-env" class="nav-btn flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-medium text-stone-700 hover:bg-stone-200/80 transition whitespace-nowrap">
+      <span>🎛️</span><span class="hidden sm:inline">聲景與環境</span><span class="sm:hidden">環境</span>
+    </button>
+  </nav>
+
+  <script>
+    // =========================================================================
+    // 1. GLOBAL STATE & DATA DEFINITIONS
+    // =========================================================================
+    // RWD：判斷是否為手機 / 小平板（用於降低渲染負擔）
+    const IS_SMALL_DEVICE =
+      Math.min(window.screen.width, window.screen.height) < 768 ||
+      window.matchMedia('(pointer: coarse)').matches;
+
+    const BSRS_QUESTIONS = [
+      { id: 0, text: '1. 睡眠困難，譬如難以入睡、易醒或早醒', short: '睡眠品質' },
+      { id: 1, text: '2. 感覺緊張不安', short: '緊張不安' },
+      { id: 2, text: '3. 覺得容易苦惱或動怒', short: '苦惱動怒' },
+      { id: 3, text: '4. 感覺憂鬱、心情低落', short: '憂鬱低落' },
+      { id: 4, text: '5. 覺得比不上別人', short: '自我價值' },
+      { id: 5, text: '★ 附加題：有自殺的想法', short: '關懷指標', isExtra: true }
+    ];
+
+    const ENERGY_CARDS = [
+      '「你不需要一次解決所有事，只要溫柔地照顧好現在的呼吸就夠了。」',
+      '「情緒就像窗外的雲，會來，也會慢慢飄走，而你始終是那片寬廣的天空。」',
+      '「允許自己暫停與休息，這不是偷懶，而是為了讓心重新長出力量。」',
+      '「今天的你已經很努力了，給自己一個深呼吸和一個微笑吧。」',
+      '「即使在陰天，陽光依然在雲層之上；你並不孤單，隨時都有人願意傾聽。」',
+      '「把注意力帶回腳底與掌心，感受此刻客廳的溫暖與安穩。」'
+    ];
+
+    const CAT_QUOTES = [
+      '「呼嚕呼嚕～摸摸我的頭，煩惱就會變小一點喔！」',
+      '「喵～今天也要記得喝杯溫熱的花草茶喔。」',
+      '「呼嚕～累了就跟我一起窩在溫暖的地毯上發呆吧！」',
+      '「喵嗚～你是最棒的，我一直都在客廳陪著你！」'
+    ];
+
+    const appState = {
+      activePanel: null,
+      bsrsScores: [0, 0, 0, 0, 0, 0],
+      history: [],
+      atmosphere: 'morning',
+      fanSpeed: 1, // 0: off, 1: breeze, 2: medium
+      lampOn: true,
+      diffuserMode: 0, // 0: lavender, 1: bergamot, 2: eucalyptus
+      robotRunning: true,
+      // Breathing state
+      breathMode: '478',
+      breathRunning: false,
+      breathCycles: 0,
+      breathPhaseIdx: 0,
+      breathElapsed: 0,
+      breathScale: 1.0,
+      breathHistory: new Array(60).fill(0.5),
+      // Singing bowl state
+      bowlFreq: 432,
+      bowlRubbing: false,
+      autoBowlInterval: 0,
+      autoBowlTimer: null,
+      bowlVibration: 0,
+      malletAnim: 0,
+      // Audio state
+      audioReady: false,
+      muted: false,
+      volume: 0.75,
+      ambient: { rain: false, wind: false, chime: false }
+    };
+
+    const BREATH_MODES = {
+      '478': [
+        { name: '吸氣', dur: 4, type: 'inhale', color: '#14b8a6' },
+        { name: '屏氣', dur: 7, type: 'hold', color: '#f59e0b' },
+        { name: '緩慢吐氣', dur: 8, type: 'exhale', color: '#6366f1' }
+      ],
+      '4444': [
+        { name: '吸氣', dur: 4, type: 'inhale', color: '#14b8a6' },
+        { name: '屏氣', dur: 4, type: 'hold', color: '#f59e0b' },
+        { name: '吐氣', dur: 4, type: 'exhale', color: '#6366f1' },
+        { name: '停頓放鬆', dur: 4, type: 'rest', color: '#8b5cf6' }
+      ],
+      '426': [
+        { name: '輕柔吸氣', dur: 4, type: 'inhale', color: '#14b8a6' },
+        { name: '短暫停留', dur: 2, type: 'hold', color: '#f59e0b' },
+        { name: '深長吐氣', dur: 6, type: 'exhale', color: '#6366f1' }
+      ]
+    };
+
+    // Load history from localStorage
+    try {
+      const saved = localStorage.getItem('living_room_bsrs_history');
+      if (saved) appState.history = JSON.parse(saved);
+      if (!Array.isArray(appState.history) || appState.history.length === 0) {
+        appState.history = [6, 5, 4, 3];
+      }
+    } catch (e) {
+      appState.history = [6, 5, 4, 3];
+    }
+
+    // =========================================================================
+    // 2. TONE.JS AUDIO ENGINE (SINGING BOWL, BREATHING, AMBIENT, CAT PURR)
+    // =========================================================================
+    let masterGain, bowlReverb, analyser, rubOscs = [], rubGain, rubLfo;
+    let rainNode, windNode, chimeLoop, breathSynth, chimeSynth;
+
+    async function ensureAudio() {
+      if (appState.audioReady) {
+        if (Tone.context.state !== 'running') await Tone.start();
+        return;
+      }
+      try {
+        await Tone.start();
+        masterGain = new Tone.Gain(appState.muted ? 0 : appState.volume).toDestination();
+        analyser = new Tone.Analyser('waveform', 128);
+        masterGain.connect(analyser);
+
+        bowlReverb = new Tone.Reverb({ decay: 5.5, wet: 0.45 }).connect(masterGain);
+        await bowlReverb.generate();
+
+        breathSynth = new Tone.PolySynth(Tone.Synth, {
+          oscillator: { type: 'sine' },
+          envelope: { attack: 1.2, decay: 0.5, sustain: 0.6, release: 2.0 }
+        }).connect(bowlReverb);
+        breathSynth.volume.value = -14;
+
+        chimeSynth = new Tone.Synth({
+          oscillator: { type: 'triangle' },
+          envelope: { attack: 0.02, decay: 1.5, sustain: 0, release: 1.2 }
+        }).connect(bowlReverb);
+        chimeSynth.volume.value = -12;
+
+        // Continuous rub bowl setup
+        rubGain = new Tone.Gain(0).connect(bowlReverb);
+        rubLfo = new Tone.LFO({ frequency: 0.45, min: 0.65, max: 1.0 }).start();
+        const rubMod = new Tone.Gain(1).connect(rubGain);
+        rubLfo.connect(rubMod.gain);
+
+        const ratios = [1, 2.76, 5.40];
+        const amps = [0.22, 0.11, 0.04];
+        rubOscs = ratios.map((r, idx) => {
+          const osc = new Tone.Oscillator(appState.bowlFreq * r, 'sine').start();
+          const g = new Tone.Gain(amps[idx]).connect(rubMod);
+          osc.connect(g);
+          return { osc, ratio: r };
+        });
+
+        appState.audioReady = true;
+      } catch (err) {
+        console.warn('Audio init error:', err);
+      }
+    }
+
+    async function playSingingBowlSound(freq) {
+      await ensureAudio();
+      if (!appState.audioReady) return;
+      const now = Tone.now();
+      // Authentic Tibetan singing bowl inharmonic partials
+      const partials = [
+        { ratio: 1.0, amp: 0.32, decay: 7.5 },
+        { ratio: 1.003, amp: 0.18, decay: 7.0 }, // slow beating
+        { ratio: 2.76, amp: 0.16, decay: 5.2 },
+        { ratio: 5.40, amp: 0.08, decay: 3.6 },
+        { ratio: 8.93, amp: 0.03, decay: 2.2 }
+      ];
+      partials.forEach(p => {
+        const osc = new Tone.Oscillator(freq * p.ratio, 'sine');
+        const env = new Tone.AmplitudeEnvelope({
+          attack: 0.015,
+          decay: p.decay,
+          sustain: 0.0,
+          release: 0.5
+        }).connect(bowlReverb);
+        const g = new Tone.Gain(p.amp).connect(env);
+        osc.connect(g);
+        osc.start(now);
+        env.triggerAttackRelease(p.decay, now);
+        osc.stop(now + p.decay + 0.6);
+      });
+    }
+
+    async function playPositiveChord() {
+      await ensureAudio();
+      if (!breathSynth) return;
+      breathSynth.triggerAttackRelease(['C4', 'E4', 'G4', 'B4'], '4n');
+    }
+
+    async function playBreathCue(type) {
+      await ensureAudio();
+      if (!breathSynth || !chimeSynth) return;
+      if (type === 'inhale') {
+        breathSynth.triggerAttackRelease(['C4', 'G4'], '2n');
+      } else if (type === 'hold' || type === 'rest') {
+        chimeSynth.triggerAttackRelease('E5', '8n');
+      } else if (type === 'exhale') {
+        breathSynth.triggerAttackRelease(['F3', 'C4'], '2n');
+      }
+    }
+
+    async function playCatPurr() {
+      await ensureAudio();
+      if (!appState.audioReady) return;
+      const now = Tone.now();
+      const osc = new Tone.Oscillator(28, 'sawtooth');
+      const filter = new Tone.Filter(120, 'lowpass');
+      const env = new Tone.AmplitudeEnvelope({ attack: 0.3, decay: 0.8, sustain: 0.4, release: 0.7 }).connect(masterGain);
+      const g = new Tone.Gain(0.25).connect(env);
+      osc.connect(filter);
+      filter.connect(g);
+      osc.start(now);
+      env.triggerAttackRelease(1.4, now);
+      osc.stop(now + 2.2);
+    }
+
+    async function toggleAmbient(type) {
+      await ensureAudio();
+      appState.ambient[type] = !appState.ambient[type];
+      const on = appState.ambient[type];
+      const btn = document.getElementById('amb-' + type);
+      const tag = btn.querySelector('.status-tag');
+      tag.textContent = on ? '播放中' : '關閉';
+      tag.className = 'status-tag ' + (on ? 'text-amber-600 font-bold' : 'text-stone-400');
+      btn.classList.toggle('border-amber-400', on);
+      btn.classList.toggle('bg-amber-50/70', on);
+
+      if (type === 'rain') {
+        if (on) {
+          const noise = new Tone.Noise('pink').start();
+          const filter = new Tone.Filter(900, 'bandpass');
+          const g = new Tone.Gain(0.08).connect(masterGain);
+          noise.connect(filter);
+          filter.connect(g);
+          rainNode = { noise, filter, g };
+        } else if (rainNode) {
+          rainNode.noise.stop();
+          rainNode.noise.dispose();
+          rainNode = null;
+        }
+      } else if (type === 'wind') {
+        if (on) {
+          const noise = new Tone.Noise('brown').start();
+          const filter = new Tone.Filter(320, 'lowpass');
+          const lfo = new Tone.LFO(0.18, 180, 520).start();
+          lfo.connect(filter.frequency);
+          const g = new Tone.Gain(0.12).connect(masterGain);
+          noise.connect(filter);
+          filter.connect(g);
+          windNode = { noise, filter, lfo, g };
+        } else if (windNode) {
+          windNode.noise.stop();
+          windNode.lfo.stop();
+          windNode.noise.dispose();
+          windNode = null;
+        }
+      } else if (type === 'chime') {
+        if (on) {
+          const notes = ['C5', 'D5', 'E5', 'G5', 'A5', 'C6'];
+          chimeLoop = setInterval(() => {
+            if (!appState.muted && chimeSynth) {
+              const n = notes[Math.floor(Math.random() * notes.length)];
+              chimeSynth.triggerAttackRelease(n, '4n');
+            }
+          }, 3400);
+        } else if (chimeLoop) {
+          clearInterval(chimeLoop);
+          chimeLoop = null;
+        }
+      }
+    }
+
+    function setMasterVolume(val) {
+      appState.volume = Number(val) / 100;
+      document.getElementById('vol-label').textContent = val + '%';
+      if (masterGain && !appState.muted) {
+        masterGain.gain.rampTo(appState.volume, 0.1);
+      }
+    }
+
+    function toggleMasterMute() {
+      appState.muted = !appState.muted;
+      document.getElementById('mute-icon').textContent = appState.muted ? '🔇' : '🔊';
+      document.getElementById('mute-label').textContent = appState.muted ? '已靜音' : '音效開';
+      if (masterGain) {
+        masterGain.gain.rampTo(appState.muted ? 0 : appState.volume, 0.1);
+      }
+    }
+
+    // =========================================================================
+    // 3. THREE.JS 3D LIVING ROOM SCENE SETUP
+    // =========================================================================
+    let scene, camera, renderer, controls, raycaster, pointer;
+    const interactiveObjects = [];
+    const clock = new THREE.Clock();
+
+    // Scene references for animation & updates
+    let dirLight, hemiLight, lampLight, bowlLight, orbLight, skyMesh;
+    let fanBladesGroup, clockHourHand, clockMinHand, clockSecHand, clockPendulum;
+    let diffuserLightMesh, diffuserParticles = [], steamParticles = [], waveRings = [];
+    let robotVacuum, robotAngle = 0, curtains = [];
+    let singingBowlGroup, malletGroup, breathingOrb, breathingHalo;
+    let charXiaoQing, charAMing, charLeLe, catMochi;
+
+    // Live Canvas Textures
+    let tvCanvas, tvCtx, tvTexture;
+    let envCanvas, envCtx, envTexture;
+    let oscCanvas, oscCtx, oscTexture;
+
+    // Camera smooth transition target
+    let camLerp = null;
+    const CAMERA_PRESETS = {
+      panorama: { pos: new THREE.Vector3(7.6, 5.4, 8.2), target: new THREE.Vector3(0, 1.3, 0) },
+      tv:       { pos: new THREE.Vector3(0.2, 2.3, 1.6), target: new THREE.Vector3(0, 1.9, -4.4) },
+      breath:   { pos: new THREE.Vector3(-1.4, 2.1, 2.5), target: new THREE.Vector3(-3.6, 1.2, -0.5) },
+      bowl:     { pos: new THREE.Vector3(2.2, 2.2, 2.8), target: new THREE.Vector3(0.4, 0.85, 0.6) },
+      sofa:     { pos: new THREE.Vector3(2.6, 2.4, 0.4), target: new THREE.Vector3(0.2, 1.3, 2.6) }
+    };
+
+    function initThree() {
+      const container = document.getElementById('canvas-container');
+      scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0xfff5e6, 0.018);
+
+      const vp = getViewportSize();
+      camera = new THREE.PerspectiveCamera(getResponsiveFov(vp.w / vp.h), vp.w / vp.h, 0.1, 100);
+      camera.position.copy(CAMERA_PRESETS.panorama.pos);
+
+      renderer = new THREE.WebGLRenderer({ antialias: !IS_SMALL_DEVICE, powerPreference: 'high-performance' });
+      renderer.setSize(vp.w, vp.h);
+      renderer.setPixelRatio(getResponsivePixelRatio());
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.08;
+      container.appendChild(renderer.domElement);
+
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+      controls.minDistance = 2.4;
+      controls.maxDistance = 16;
+      controls.maxPolarAngle = Math.PI / 2 - 0.04;
+      controls.target.copy(CAMERA_PRESETS.panorama.target);
+      controls.update();
+
+      // Cancel preset lerp if user manually drags
+      controls.addEventListener('start', () => { camLerp = null; });
+
+      raycaster = new THREE.Raycaster();
+      pointer = new THREE.Vector2();
+
+      buildLightsAndSky();
+      buildRoomArchitecture();
+      buildFurniture();
+      buildDynamicAppliances();
+      buildLiveDisplays();
+      buildCharactersAndCat();
+
+      setAtmosphere('morning');
+      updateTVDisplay();
+      updateEnvDisplay();
+
+      // Event listeners
+      window.addEventListener('resize', onWindowResize);
+      window.addEventListener('orientationchange', () => setTimeout(onWindowResize, 250));
+      renderer.domElement.addEventListener('pointerdown', onPointerDown);
+      renderer.domElement.addEventListener('pointerup', onPointerUp);
+    }
+
+    // Helper to register clickable 3D object
+    function registerInteractive(obj, id, label) {
+      obj.traverse(child => {
+        if (child.isMesh) {
+          child.userData.interactId = id;
+          child.userData.interactLabel = label;
+          interactiveObjects.push(child);
+        }
+      });
+    }
+
+    // Procedural Oak Wood Texture
+    function createWoodTexture(baseColor = '#d4a373', grainColor = '#bc8a5f') {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = baseColor;
+      ctx.fillRect(0, 0, 512, 512);
+      ctx.strokeStyle = grainColor;
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 64; i++) {
+        ctx.globalAlpha = 0.18 + Math.random() * 0.2;
+        ctx.beginPath();
+        const y = i * 8;
+        ctx.moveTo(0, y);
+        ctx.bezierCurveTo(170, y + (Math.random() - 0.5) * 6, 340, y + (Math.random() - 0.5) * 6, 512, y);
+        ctx.stroke();
+      }
+      // Plank seams
+      ctx.globalAlpha = 0.25;
+      ctx.strokeStyle = '#8c6239';
+      for (let y = 0; y < 512; y += 64) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y); ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(3, 3);
+      return tex;
+    }
+
+    function buildLightsAndSky() {
+      hemiLight = new THREE.HemisphereLight(0xfff7ed, 0xd6d3d1, 0.85);
+      scene.add(hemiLight);
+
+      dirLight = new THREE.DirectionalLight(0xfff1d6, 1.15);
+      dirLight.position.set(-7, 9, 4);
+      dirLight.castShadow = true;
+      // RWD：行動裝置降低陰影貼圖解析度以節省效能
+      dirLight.shadow.mapSize.width = IS_SMALL_DEVICE ? 1024 : 2048;
+      dirLight.shadow.mapSize.height = IS_SMALL_DEVICE ? 1024 : 2048;
+      dirLight.shadow.camera.near = 1;
+      dirLight.shadow.camera.far = 26;
+      const d = 8.5;
+      dirLight.shadow.camera.left = -d;
+      dirLight.shadow.camera.right = d;
+      dirLight.shadow.camera.top = d;
+      dirLight.shadow.camera.bottom = -d;
+      dirLight.shadow.bias = -0.0005;
+      scene.add(dirLight);
+
+      // Sky Dome
+      const skyGeo = new THREE.SphereGeometry(42, 32, 20);
+      const skyMat = new THREE.MeshBasicMaterial({ color: 0xbae6fd, side: THREE.BackSide });
+      skyMesh = new THREE.Mesh(skyGeo, skyMat);
+      scene.add(skyMesh);
+    }
+
+    function buildRoomArchitecture() {
+      // Oak Floor
+      const floorGeo = new THREE.BoxGeometry(10.4, 0.2, 9.4);
+      const floorMat = new THREE.MeshStandardMaterial({ map: createWoodTexture(), roughness: 0.65, metalness: 0.05 });
+      const floor = new THREE.Mesh(floorGeo, floorMat);
+      floor.position.set(0, -0.1, 0);
+      floor.receiveShadow = true;
+      scene.add(floor);
+
+      // Woven Central Rug
+      const rugGeo = new THREE.CylinderGeometry(2.6, 2.6, 0.04, 48);
+      const rugMat = new THREE.MeshStandardMaterial({ color: 0xf5ebe0, roughness: 0.95 });
+      const rug = new THREE.Mesh(rugGeo, rugMat);
+      rug.position.set(0.3, 0.02, 0.7);
+      rug.scale.set(1.25, 1, 0.95);
+      rug.receiveShadow = true;
+      scene.add(rug);
+
+      // Rug inner decorative ring
+      const rugRingGeo = new THREE.RingGeometry(1.9, 2.05, 48);
+      const rugRingMat = new THREE.MeshStandardMaterial({ color: 0xd5bdaf, roughness: 0.95, side: THREE.DoubleSide });
+      const rugRing = new THREE.Mesh(rugRingGeo, rugRingMat);
+      rugRing.rotation.x = -Math.PI / 2;
+      rugRing.position.set(0.3, 0.042, 0.7);
+      rugRing.scale.set(1.25, 0.95, 1);
+      scene.add(rugRing);
+
+      // Back Wall (TV Wall, Z = -4.6) - Single-sided FrontSide for unobstructed 360 orbit
+      const wallMat = new THREE.MeshStandardMaterial({ color: 0xfaf6f0, roughness: 0.85, side: THREE.FrontSide });
+      const backWall = new THREE.Mesh(new THREE.PlaneGeometry(10.2, 4.4), wallMat);
+      backWall.position.set(0, 2.2, -4.6);
+      backWall.receiveShadow = true;
+      scene.add(backWall);
+
+      // Wood slat accent behind TV
+      const slatMat = new THREE.MeshStandardMaterial({ color: 0xc99a6b, roughness: 0.7 });
+      for (let x = -2.2; x <= 2.2; x += 0.22) {
+        const slat = new THREE.Mesh(new THREE.BoxGeometry(0.08, 3.8, 0.06), slatMat);
+        slat.position.set(x, 2.1, -4.56);
+        slat.castShadow = true;
+        scene.add(slat);
+      }
+
+      // Left Wall with Large Balcony Window (X = -5.1)
+      const leftWallLower = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.45, 9.2), wallMat);
+      leftWallLower.position.set(-5.1, 0.225, 0);
+      scene.add(leftWallLower);
+
+      const leftWallTop = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.65, 9.2), wallMat);
+      leftWallTop.position.set(-5.1, 4.075, 0);
+      scene.add(leftWallTop);
+
+      // Window Mullions & Glass
+      const frameMat = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.4, metalness: 0.5 });
+      [-4.5, -1.5, 1.5, 4.5].forEach(zPos => {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 3.4, 0.1), frameMat);
+        post.position.set(-5.1, 2.1, zPos);
+        scene.add(post);
+      });
+
+      const glassMat = new THREE.MeshPhysicalMaterial({
+        color: 0xe0f2fe, transparent: true, opacity: 0.22, roughness: 0.08, metalness: 0.1
+      });
+      const glassPane = new THREE.Mesh(new THREE.PlaneGeometry(8.9, 3.3), glassMat);
+      glassPane.rotation.y = Math.PI / 2;
+      glassPane.position.set(-5.08, 2.1, 0);
+      scene.add(glassPane);
+
+      // Sheer Swaying Curtains
+      const curtainMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff, transparent: true, opacity: 0.55, roughness: 0.9, side: THREE.DoubleSide
+      });
+      [-3.7, 3.7].forEach((zPos, i) => {
+        const cGeo = new THREE.PlaneGeometry(1.5, 3.4, 8, 8);
+        const cMesh = new THREE.Mesh(cGeo, curtainMat);
+        cMesh.rotation.y = Math.PI / 2;
+        cMesh.position.set(-4.88, 2.1, zPos);
+        cMesh.userData.baseX = -4.88;
+        cMesh.userData.phase = i * Math.PI;
+        scene.add(cMesh);
+        curtains.push(cMesh);
+      });
+
+      // Low cutaway curb on right & front so room feels cozy yet open
+      const curbMat = new THREE.MeshStandardMaterial({ color: 0xe7e5e4, roughness: 0.8 });
+      const rightCurb = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 9.4), curbMat);
+      rightCurb.position.set(5.12, 0.11, 0);
+      scene.add(rightCurb);
+    }
+
+    function buildFurniture() {
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0xb08968, roughness: 0.6 });
+      const darkWoodMat = new THREE.MeshStandardMaterial({ color: 0x7f5539, roughness: 0.65 });
+
+      // 1. L-Shaped Fabric Sofa
+      const sofaGroup = new THREE.Group();
+      const sofaMat = new THREE.MeshStandardMaterial({ color: 0xe6ccb2, roughness: 0.92 });
+      const seatMain = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.45, 1.15), sofaMat);
+      seatMain.position.set(0.5, 0.35, 2.8);
+      seatMain.castShadow = true; seatMain.receiveShadow = true;
+      sofaGroup.add(seatMain);
+
+      const backMain = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.72, 0.28), sofaMat);
+      backMain.position.set(0.5, 0.78, 3.25);
+      backMain.castShadow = true;
+      sofaGroup.add(backMain);
+
+      // L-chaise extension
+      const chaise = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.45, 2.1), sofaMat);
+      chaise.position.set(2.35, 0.35, 2.3);
+      chaise.castShadow = true; chaise.receiveShadow = true;
+      sofaGroup.add(chaise);
+
+      // Throw Pillows
+      const pillowColors = [0xd97706, 0x0d9488, 0xf59e0b];
+      pillowColors.forEach((col, i) => {
+        const p = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.16), new THREE.MeshStandardMaterial({ color: col, roughness: 0.9 }));
+        p.position.set(-0.8 + i * 1.15, 0.76, 3.0);
+        p.rotation.z = (i - 1) * 0.15;
+        p.castShadow = true;
+        sofaGroup.add(p);
+      });
+
+      // Throw Blanket draped on chaise
+      const blanket = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.08, 0.7), new THREE.MeshStandardMaterial({ color: 0x99582a, roughness: 0.95 }));
+      blanket.position.set(2.35, 0.59, 1.8);
+      sofaGroup.add(blanket);
+      scene.add(sofaGroup);
+
+      // 2. Solid Wood Coffee Table
+      const tableGroup = new THREE.Group();
+      const tableTop = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.1, 1.1), woodMat);
+      tableTop.position.set(0.4, 0.55, 0.6);
+      tableTop.castShadow = true; tableTop.receiveShadow = true;
+      tableGroup.add(tableTop);
+      [[-0.85, -0.4], [0.85, -0.4], [-0.85, 0.4], [0.85, 0.4]].forEach(([dx, dz]) => {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.03, 0.55, 12), darkWoodMat);
+        leg.position.set(0.4 + dx, 0.275, 0.6 + dz);
+        leg.castShadow = true;
+        tableGroup.add(leg);
+      });
+      scene.add(tableGroup);
+
+      // Herbal Tea Cup + Steam Particles
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.065, 0.12, 16), new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.3 }));
+      cup.position.set(-0.25, 0.66, 0.72);
+      cup.castShadow = true;
+      scene.add(cup);
+      const tea = new THREE.Mesh(new THREE.CircleGeometry(0.072, 16), new THREE.MeshBasicMaterial({ color: 0xb45309 }));
+      tea.rotation.x = -Math.PI / 2;
+      tea.position.set(-0.25, 0.715, 0.72);
+      scene.add(tea);
+
+      for (let i = 0; i < 8; i++) {
+        const sp = new THREE.Mesh(
+          new THREE.SphereGeometry(0.025, 8, 8),
+          new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35 })
+        );
+        sp.position.set(-0.25 + (Math.random() - 0.5) * 0.05, 0.76 + i * 0.07, 0.72 + (Math.random() - 0.5) * 0.05);
+        sp.userData.offset = i * 0.4;
+        scene.add(sp);
+        steamParticles.push(sp);
+      }
+
+      // 3. 3D Tibetan Singing Bowl & Wooden Mallet on Coffee Table
+      singingBowlGroup = new THREE.Group();
+      singingBowlGroup.position.set(0.55, 0.62, 0.58);
+
+      // Cushion under bowl
+      const bowlPad = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.21, 0.05, 24), new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.9 }));
+      bowlPad.position.y = 0.025;
+      singingBowlGroup.add(bowlPad);
+
+      // Brass Bowl (LatheGeometry)
+      const bowlPts = [
+        new THREE.Vector2(0.0, 0.05),
+        new THREE.Vector2(0.12, 0.05),
+        new THREE.Vector2(0.20, 0.12),
+        new THREE.Vector2(0.23, 0.22),
+        new THREE.Vector2(0.215, 0.23),
+        new THREE.Vector2(0.19, 0.14),
+        new THREE.Vector2(0.11, 0.07),
+        new THREE.Vector2(0.0, 0.07)
+      ];
+      const bowlMat = new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.26, metalness: 0.85 });
+      const bowlMesh = new THREE.Mesh(new THREE.LatheGeometry(bowlPts, 36), bowlMat);
+      bowlMesh.castShadow = true;
+      singingBowlGroup.add(bowlMesh);
+
+      // Wooden Mallet
+      malletGroup = new THREE.Group();
+      malletGroup.position.set(0.32, 0.18, 0.12);
+      const malletStick = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.28, 12), darkWoodMat);
+      malletStick.rotation.z = Math.PI / 2.4;
+      malletGroup.add(malletStick);
+      singingBowlGroup.add(malletGroup);
+
+      bowlLight = new THREE.PointLight(0xfbbf24, 0, 3.2);
+      bowlLight.position.set(0, 0.35, 0);
+      singingBowlGroup.add(bowlLight);
+
+      scene.add(singingBowlGroup);
+      registerInteractive(singingBowlGroup, 'bowl', '銅製西藏頌缽');
+
+      // 4. TV Console
+      const consoleMesh = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.52, 0.65), woodMat);
+      consoleMesh.position.set(0, 0.32, -4.18);
+      consoleMesh.castShadow = true; consoleMesh.receiveShadow = true;
+      scene.add(consoleMesh);
+
+      // 5. Side Table + 3D Breathing Orb (Near Window)
+      const sideTable = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.35, 0.62, 24), woodMat);
+      sideTable.position.set(-3.8, 0.31, -1.6);
+      sideTable.castShadow = true;
+      scene.add(sideTable);
+
+      const orbGeo = new THREE.SphereGeometry(0.24, 32, 32);
+      const orbMat = new THREE.MeshStandardMaterial({
+        color: 0x2dd4bf, emissive: 0x14b8a6, emissiveIntensity: 0.65, roughness: 0.2, transparent: true, opacity: 0.9
+      });
+      breathingOrb = new THREE.Mesh(orbGeo, orbMat);
+      breathingOrb.position.set(-3.8, 0.95, -1.6);
+      scene.add(breathingOrb);
+
+      const haloGeo = new THREE.SphereGeometry(0.32, 24, 24);
+      const haloMat = new THREE.MeshBasicMaterial({ color: 0x5eead4, transparent: true, opacity: 0.22 });
+      breathingHalo = new THREE.Mesh(haloGeo, haloMat);
+      breathingHalo.position.copy(breathingOrb.position);
+      scene.add(breathingHalo);
+
+      orbLight = new THREE.PointLight(0x2dd4bf, 0.7, 3.5);
+      orbLight.position.copy(breathingOrb.position);
+      scene.add(orbLight);
+      registerInteractive(breathingOrb, 'orb', '正念呼吸光球');
+
+      // Meditation Cushion (for A-Ming)
+      const cushion = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.48, 0.14, 24), new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.9 }));
+      cushion.position.set(-3.4, 0.07, -0.2);
+      cushion.receiveShadow = true;
+      scene.add(cushion);
+
+      // 6. Bookshelf with Colorful Books
+      const shelfGroup = new THREE.Group();
+      shelfGroup.position.set(3.8, 0, -4.2);
+      const shelfFrame = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.4, 0.42), woodMat);
+      shelfFrame.position.y = 1.2;
+      shelfFrame.castShadow = true;
+      shelfGroup.add(shelfFrame);
+
+      const bookPalette = [0xef4444, 0xf59e0b, 0x10b981, 0x3b82f6, 0x8b5cf6, 0xec4899];
+      for (let row = 0; row < 4; row++) {
+        for (let b = 0; b < 7; b++) {
+          const bh = 0.26 + Math.random() * 0.12;
+          const book = new THREE.Mesh(
+            new THREE.BoxGeometry(0.14, bh, 0.28),
+            new THREE.MeshStandardMaterial({ color: bookPalette[(row * 3 + b) % bookPalette.length], roughness: 0.7 })
+          );
+          book.position.set(-0.54 + b * 0.18, 0.35 + row * 0.55 + bh / 2, 0.08);
+          shelfGroup.add(book);
+        }
+      }
+      scene.add(shelfGroup);
+
+      // 7. Potted Plants (Monstera & Fiddle Leaf Fig)
+      buildPlant(-4.2, -3.7, 1.15);
+      buildPlant(4.3, 2.6, 0.95);
+
+      // 8. Clickable Warm Floor Lamp
+      const lampGroup = new THREE.Group();
+      lampGroup.position.set(3.6, 0, 2.8);
+      const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.05, 20), darkWoodMat);
+      lampBase.position.y = 0.025;
+      lampGroup.add(lampBase);
+      const lampPole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 2.1, 12), darkWoodMat);
+      lampPole.position.y = 1.05;
+      lampGroup.add(lampPole);
+      const lampShade = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.22, 0.34, 0.36, 24, 1, true),
+        new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0xfde68a, emissiveIntensity: 0.7, side: THREE.DoubleSide })
+      );
+      lampShade.position.y = 2.15;
+      lampShade.name = 'lampShade';
+      lampGroup.add(lampShade);
+
+      lampLight = new THREE.PointLight(0xffedd5, 0.9, 6.5);
+      lampLight.position.set(0, 2.05, 0);
+      lampGroup.add(lampLight);
+
+      scene.add(lampGroup);
+      registerInteractive(lampGroup, 'lamp', '暖光落地立燈');
+    }
+
+    function buildPlant(x, z, scale) {
+      const g = new THREE.Group();
+      g.position.set(x, 0, z);
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.2, 0.42, 16), new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.8 }));
+      pot.position.y = 0.21;
+      pot.castShadow = true;
+      g.add(pot);
+
+      const leafMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.65, side: THREE.DoubleSide });
+      for (let i = 0; i < 9; i++) {
+        const angle = (i / 9) * Math.PI * 2;
+        const h = 0.55 + (i % 3) * 0.25;
+        const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), leafMat);
+        leaf.scale.set(1.2, 0.18, 0.85);
+        leaf.position.set(Math.cos(angle) * 0.26, h, Math.sin(angle) * 0.26);
+        leaf.rotation.y = -angle;
+        leaf.rotation.z = 0.35;
+        leaf.castShadow = true;
+        g.add(leaf);
+      }
+      g.scale.set(scale, scale, scale);
+      scene.add(g);
+    }
+
+    function buildDynamicAppliances() {
+      // 1. Ceiling Fan
+      const fanGroup = new THREE.Group();
+      fanGroup.position.set(0, 4.15, 0.5);
+      const fanHub = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 0.24, 20), new THREE.MeshStandardMaterial({ color: 0x78716c, metalness: 0.5 }));
+      fanGroup.add(fanHub);
+
+      fanBladesGroup = new THREE.Group();
+      const bladeMat = new THREE.MeshStandardMaterial({ color: 0xb08968, roughness: 0.6 });
+      for (let i = 0; i < 4; i++) {
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.03, 0.2), bladeMat);
+        const angle = (i * Math.PI) / 2;
+        blade.position.set(Math.cos(angle) * 0.72, -0.05, Math.sin(angle) * 0.72);
+        blade.rotation.y = -angle;
+        fanBladesGroup.add(blade);
+      }
+      fanGroup.add(fanBladesGroup);
+      scene.add(fanGroup);
+      registerInteractive(fanGroup, 'fan', '天花板吊扇');
+
+      // 2. Vintage Pendulum Wall Clock (on Back Wall)
+      const clockGroup = new THREE.Group();
+      clockGroup.position.set(-3.3, 3.05, -4.52);
+      const clockCase = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.08, 32), new THREE.MeshStandardMaterial({ color: 0x7f5539, roughness: 0.5 }));
+      clockCase.rotation.x = Math.PI / 2;
+      clockGroup.add(clockCase);
+
+      const clockFace = new THREE.Mesh(new THREE.CircleGeometry(0.31, 32), new THREE.MeshStandardMaterial({ color: 0xfffbeb, roughness: 0.4 }));
+      clockFace.position.z = 0.045;
+      clockGroup.add(clockFace);
+
+      const handMat = new THREE.MeshBasicMaterial({ color: 0x292524 });
+      clockHourHand = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.16, 0.01), handMat);
+      clockHourHand.position.set(0, 0, 0.055);
+      clockGroup.add(clockHourHand);
+
+      clockMinHand = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.23, 0.01), handMat);
+      clockMinHand.position.set(0, 0, 0.06);
+      clockGroup.add(clockMinHand);
+
+      clockSecHand = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.25, 0.01), new THREE.MeshBasicMaterial({ color: 0xdc2626 }));
+      clockSecHand.position.set(0, 0, 0.065);
+      clockGroup.add(clockSecHand);
+
+      // Golden Pendulum
+      clockPendulum = new THREE.Group();
+      clockPendulum.position.set(0, -0.32, 0.02);
+      const pendRod = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.45, 0.01), new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.8 }));
+      pendRod.position.y = -0.22;
+      clockPendulum.add(pendRod);
+      const pendBob = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.025, 20), new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.85, roughness: 0.2 }));
+      pendBob.rotation.x = Math.PI / 2;
+      pendBob.position.y = -0.45;
+      clockPendulum.add(pendBob);
+      clockGroup.add(clockPendulum);
+      scene.add(clockGroup);
+
+      // 3. Smart Aroma Diffuser (on TV Console Left)
+      const diffGroup = new THREE.Group();
+      diffGroup.position.set(-1.45, 0.58, -4.15);
+      const diffBody = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 0.24, 24), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 }));
+      diffBody.position.y = 0.12;
+      diffGroup.add(diffBody);
+
+      diffuserLightMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.135, 0.138, 0.04, 24),
+        new THREE.MeshBasicMaterial({ color: 0xa855f7 })
+      );
+      diffuserLightMesh.position.y = 0.06;
+      diffGroup.add(diffuserLightMesh);
+
+      for (let i = 0; i < 10; i++) {
+        const mp = new THREE.Mesh(
+          new THREE.SphereGeometry(0.03, 8, 8),
+          new THREE.MeshBasicMaterial({ color: 0xf3e8ff, transparent: true, opacity: 0.38 })
+        );
+        mp.position.set(0, 0.28 + i * 0.08, 0);
+        mp.userData.phase = i * 0.5;
+        diffGroup.add(mp);
+        diffuserParticles.push(mp);
+      }
+      scene.add(diffGroup);
+      registerInteractive(diffGroup, 'diffuser', '智慧香薰水氧機');
+
+      // 4. Smart Robot Vacuum
+      robotVacuum = new THREE.Group();
+      const rvBody = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.09, 28), new THREE.MeshStandardMaterial({ color: 0xf5f5f4, roughness: 0.3, metalness: 0.2 }));
+      rvBody.position.y = 0.045;
+      rvBody.castShadow = true;
+      robotVacuum.add(rvBody);
+      const rvLed = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.015, 16), new THREE.MeshBasicMaterial({ color: 0x10b981 }));
+      rvLed.position.y = 0.095;
+      rvLed.name = 'rvLed';
+      robotVacuum.add(rvLed);
+      robotVacuum.position.set(3.6, 0, -1.5);
+      scene.add(robotVacuum);
+      registerInteractive(robotVacuum, 'robot', '智慧掃地機器人');
+    }
+
+    function buildLiveDisplays() {
+      // (1) Smart TV: Mood Thermometer Main Screen
+      tvCanvas = document.createElement('canvas');
+      tvCanvas.width = 1024; tvCanvas.height = 576;
+      tvCtx = tvCanvas.getContext('2d');
+      tvTexture = new THREE.CanvasTexture(tvCanvas);
+
+      const tvFrame = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.85, 0.1), new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.35 }));
+      tvFrame.position.set(0, 1.95, -4.46);
+      tvFrame.castShadow = true;
+      scene.add(tvFrame);
+
+      const tvScreen = new THREE.Mesh(new THREE.PlaneGeometry(3.04, 1.7), new THREE.MeshBasicMaterial({ map: tvTexture }));
+      tvScreen.position.set(0, 1.95, -4.405);
+      scene.add(tvScreen);
+      registerInteractive(tvScreen, 'tv', '心情溫度計智慧電視');
+
+      // (2) Mind-Body Rhythm & Environment Dashboard (Left of TV)
+      envCanvas = document.createElement('canvas');
+      envCanvas.width = 512; envCanvas.height = 384;
+      envCtx = envCanvas.getContext('2d');
+      envTexture = new THREE.CanvasTexture(envCanvas);
+
+      const envFrame = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.15, 0.06), new THREE.MeshStandardMaterial({ color: 0x292524 }));
+      envFrame.position.set(-2.65, 1.72, -4.52);
+      scene.add(envFrame);
+      const envScreen = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.05), new THREE.MeshBasicMaterial({ map: envTexture }));
+      envScreen.position.set(-2.65, 1.72, -4.485);
+      scene.add(envScreen);
+
+      // (3) Singing Bowl Acoustic Oscilloscope (Right of TV)
+      oscCanvas = document.createElement('canvas');
+      oscCanvas.width = 512; oscCanvas.height = 320;
+      oscCtx = oscCanvas.getContext('2d');
+      oscTexture = new THREE.CanvasTexture(oscCanvas);
+
+      const oscFrame = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.88, 0.06), new THREE.MeshStandardMaterial({ color: 0x292524 }));
+      oscFrame.position.set(2.45, 2.05, -4.52);
+      scene.add(oscFrame);
+      const oscScreen = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 0.78), new THREE.MeshBasicMaterial({ map: oscTexture }));
+      oscScreen.position.set(2.45, 2.05, -4.485);
+      scene.add(oscScreen);
+    }
+
+    // Helper to build stylized friendly 3D character
+    function createCharacter({ shirtColor, pantsColor, hairColor, skinColor = 0xfde2c8 }) {
+      const g = new THREE.Group();
+      const skinMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.7 });
+      const shirtMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.8 });
+      const pantsMat = new THREE.MeshStandardMaterial({ color: pantsColor, roughness: 0.85 });
+      const hairMat = new THREE.MeshStandardMaterial({ color: hairColor, roughness: 0.75 });
+
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.21, 0.52, 16), shirtMat);
+      torso.position.y = 0.55;
+      torso.castShadow = true;
+      torso.name = 'torso';
+      g.add(torso);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 20, 20), skinMat);
+      head.position.y = 0.98;
+      head.castShadow = true;
+      head.name = 'head';
+      g.add(head);
+
+      const hair = new THREE.Mesh(new THREE.SphereGeometry(0.18, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
+      hair.position.y = 1.01;
+      g.add(hair);
+
+      // Eyes
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1c1917 });
+      [-0.055, 0.055].forEach(ex => {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 8), eyeMat);
+        eye.position.set(ex, 0.99, 0.155);
+        g.add(eye);
+      });
+
+      // Arms
+      const leftArm = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.042, 0.42, 10), shirtMat);
+      leftArm.position.set(-0.23, 0.58, 0.06);
+      leftArm.rotation.z = 0.32;
+      leftArm.rotation.x = -0.35;
+      leftArm.name = 'leftArm';
+      g.add(leftArm);
+
+      const rightArm = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.042, 0.42, 10), shirtMat);
+      rightArm.position.set(0.23, 0.58, 0.06);
+      rightArm.rotation.z = -0.32;
+      rightArm.rotation.x = -0.35;
+      rightArm.name = 'rightArm';
+      g.add(rightArm);
+
+      // Seated Legs
+      const legs = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.42), pantsMat);
+      legs.position.set(0, 0.24, 0.16);
+      legs.castShadow = true;
+      g.add(legs);
+
+      return g;
+    }
+
+    function buildCharactersAndCat() {
+      // 1. 小晴 (Psychological Companion) on Sofa holding a notebook
+      charXiaoQing = createCharacter({ shirtColor: 0xf59e0b, pantsColor: 0x57534e, hairColor: 0x3b2f2f });
+      charXiaoQing.position.set(0.2, 0.42, 2.65);
+      charXiaoQing.rotation.y = Math.PI;
+      const notebook = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.03, 0.28), new THREE.MeshStandardMaterial({ color: 0xfef3c7 }));
+      notebook.position.set(0, 0.45, 0.28);
+      notebook.rotation.x = 0.25;
+      charXiaoQing.add(notebook);
+      scene.add(charXiaoQing);
+      registerInteractive(charXiaoQing, 'xiaoqing', '小晴（心理陪伴師）');
+
+      // 2. 阿明 (Mindful Breathing Coach) on Meditation Cushion
+      charAMing = createCharacter({ shirtColor: 0x0d9488, pantsColor: 0x44403c, hairColor: 0x1c1917 });
+      charAMing.position.set(-3.4, 0.05, -0.2);
+      charAMing.rotation.y = Math.PI / 3;
+      scene.add(charAMing);
+      registerInteractive(charAMing, 'aming', '阿明（正念呼吸教練）');
+
+      // 3. 樂樂 (Singing Bowl Sound Therapist) beside Coffee Table
+      charLeLe = createCharacter({ shirtColor: 0x8b5cf6, pantsColor: 0x57534e, hairColor: 0x451a03 });
+      charLeLe.position.set(1.55, 0.02, 0.58);
+      charLeLe.rotation.y = -Math.PI / 2;
+      scene.add(charLeLe);
+      registerInteractive(charLeLe, 'lele', '樂樂（頌缽音療師）');
+
+      // 4. 麻糬 (Healing Orange Cat) curled on Rug edge
+      catMochi = new THREE.Group();
+      const catMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.85 });
+      const catBody = new THREE.Mesh(new THREE.SphereGeometry(0.22, 18, 16), catMat);
+      catBody.scale.set(1.3, 0.78, 1.0);
+      catBody.position.y = 0.16;
+      catBody.castShadow = true;
+      catMochi.add(catBody);
+
+      const catHead = new THREE.Mesh(new THREE.SphereGeometry(0.14, 16, 16), catMat);
+      catHead.position.set(0.22, 0.25, 0.04);
+      catMochi.add(catHead);
+
+      // Ears
+      [-0.06, 0.06].forEach(ez => {
+        const ear = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.1, 6), catMat);
+        ear.position.set(0.24, 0.37, 0.04 + ez);
+        catMochi.add(ear);
+      });
+
+      // Wagging Tail
+      const catTail = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.02, 0.34, 10), catMat);
+      catTail.position.set(-0.28, 0.22, 0);
+      catTail.rotation.z = 0.8;
+      catTail.name = 'catTail';
+      catMochi.add(catTail);
+
+      catMochi.position.set(-1.35, 0.03, 1.75);
+      catMochi.rotation.y = 0.6;
+      scene.add(catMochi);
+      registerInteractive(catMochi, 'cat', '麻糬（療癒橘貓）');
+    }
+
+    // =========================================================================
+    // 4. LIVE CANVAS TEXTURE UPDATERS (TV, ENV DASHBOARD, OSCILLOSCOPE)
+    // =========================================================================
+    function getMoodSummary() {
+      const total = appState.bsrsScores.slice(0, 5).reduce((a, b) => a + b, 0);
+      const q6 = appState.bsrsScores[5];
+      if (total <= 5) return { total, q6, label: '一般正常', color: '#10b981', advice: '身心狀態平穩良好！請繼續保持規律作息與自我覺察。' };
+      if (total <= 9) return { total, q6, label: '輕度情緒困擾', color: '#f59e0b', advice: '最近可能有些壓力，試試 4-7-8 呼吸或聽一段頌缽放鬆一下吧。' };
+      if (total <= 14) return { total, q6, label: '中度情緒困擾', color: '#f97316', advice: '辛苦了，建議找信任的親友聊聊，或尋求專業心理諮商協助。' };
+      return { total, q6, label: '重度情緒困擾', color: '#ef4444', advice: '您現在承受了很大的壓力，請溫柔照顧自己並聯繫專業關懷資源。' };
+    }
+
+    function updateTVDisplay() {
+      if (!tvCtx) return;
+      const ctx = tvCtx;
+      const { total, label, color, advice } = getMoodSummary();
+
+      ctx.fillStyle = '#1c1917';
+      ctx.fillRect(0, 0, 1024, 576);
+
+      // Header
+      ctx.fillStyle = '#fef3c7';
+      ctx.font = 'bold 34px "Noto Sans TC", sans-serif';
+      ctx.fillText('🌡️ 心情溫度計主戰情螢幕 (BSRS-5)', 42, 62);
+
+      // Score Badge
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.roundRect(700, 26, 280, 56, 16);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 28px "Noto Sans TC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(label, 840, 64);
+      ctx.textAlign = 'left';
+
+      // Score Big Number
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 92px "Noto Sans TC", sans-serif';
+      ctx.fillText(`${total}`, 52, 195);
+      ctx.fillStyle = '#a8a29e';
+      ctx.font = '28px "Noto Sans TC", sans-serif';
+      ctx.fillText('/ 20 分', 180, 190);
+
+      // Progress Bar
+      ctx.fillStyle = '#44403c';
+      ctx.beginPath();
+      ctx.roundRect(52, 225, 920, 26, 13);
+      ctx.fill();
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.roundRect(52, 225, Math.max(26, (total / 20) * 920), 26, 13);
+      ctx.fill();
+
+      // 5-Dimension Bar Chart
+      ctx.font = '22px "Noto Sans TC", sans-serif';
+      for (let i = 0; i < 5; i++) {
+        const x = 52 + i * 188;
+        const val = appState.bsrsScores[i];
+        const barH = 24 + val * 30;
+        ctx.fillStyle = '#292524';
+        ctx.fillRect(x, 285, 150, 155);
+        ctx.fillStyle = val >= 3 ? '#f97316' : (val >= 2 ? '#f59e0b' : '#14b8a6');
+        ctx.fillRect(x + 25, 430 - barH, 100, barH);
+        ctx.fillStyle = '#e7e5e4';
+        ctx.textAlign = 'center';
+        ctx.fillText(BSRS_QUESTIONS[i].short, x + 75, 470);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(`${val} 分`, x + 75, 422 - barH);
+      }
+      ctx.textAlign = 'left';
+
+      // Positive Quote Footer
+      ctx.fillStyle = '#292524';
+      ctx.beginPath();
+      ctx.roundRect(42, 495, 940, 56, 12);
+      ctx.fill();
+      ctx.fillStyle = '#fde68a';
+      ctx.font = '22px "Noto Sans TC", sans-serif';
+      ctx.fillText('💛 ' + advice, 62, 531);
+
+      tvTexture.needsUpdate = true;
+    }
+
+    function updateEnvDisplay() {
+      if (!envCtx) return;
+      const ctx = envCtx;
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, 512, 384);
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 22px "Noto Sans TC", sans-serif';
+      ctx.fillText('📊 身心節律與客廳環境儀表板', 20, 36);
+
+      // Environment metrics
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '18px "Noto Sans TC", sans-serif';
+      const calmIndex = Math.max(40, 96 - getMoodSummary().total * 2.5 + (appState.breathRunning ? 6 : 0));
+      ctx.fillText(`溫度 23.5°C   濕度 54%   AQI 22 優良`, 20, 72);
+      ctx.fillStyle = '#2dd4bf';
+      ctx.fillText(`平靜指數：${Math.round(calmIndex)}%`, 20, 102);
+
+      // Live Breathing Rhythm Curve
+      ctx.strokeStyle = '#14b8a6';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      appState.breathHistory.forEach((v, i) => {
+        const px = 20 + (i / 59) * 472;
+        const py = 210 - v * 75;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+
+      // Historical BSRS-5 Trend Line
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = '16px "Noto Sans TC", sans-serif';
+      ctx.fillText('歷史心情溫度計趨勢 (近次紀錄)', 20, 250);
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      const hist = appState.history.slice(-8);
+      hist.forEach((s, i) => {
+        const px = 30 + (i / Math.max(1, hist.length - 1)) * 452;
+        const py = 355 - (s / 20) * 85;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+
+      envTexture.needsUpdate = true;
+    }
+
+    function updateOscilloscope(time) {
+      if (!oscCtx) return;
+      const ctx = oscCtx;
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(0, 0, 512, 320);
+
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = 'bold 20px "Noto Sans TC", sans-serif';
+      ctx.fillText(`🔔 頌缽聲學示波器｜${appState.bowlFreq} Hz`, 18, 34);
+
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+
+      let values = null;
+      if (analyser && appState.audioReady) {
+        values = analyser.getValue();
+      }
+      for (let i = 0; i < 128; i++) {
+        const x = (i / 127) * 512;
+        let sample = 0;
+        if (values) {
+          sample = values[i] * 2.2;
+        } else if (appState.bowlVibration > 0.02 || appState.bowlRubbing) {
+          sample = Math.sin(i * 0.25 + time * 14) * (appState.bowlRubbing ? 0.45 : appState.bowlVibration);
+        }
+        const y = 175 + sample * 95;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      oscTexture.needsUpdate = true;
+    }
+
+    // =========================================================================
+    // 5. RAYCASTING & INTERACTION HANDLERS
+    // =========================================================================
+    let downPos = { x: 0, y: 0 };
+    function onPointerDown(e) {
+      downPos = { x: e.clientX, y: e.clientY };
+    }
+
+    function onPointerUp(e) {
+      const dx = e.clientX - downPos.x;
+      const dy = e.clientY - downPos.y;
+      if (Math.hypot(dx, dy) > 8) return; // Ignore drag
+
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(interactiveObjects, false);
+      if (hits.length > 0) {
+        const id = hits[0].object.userData.interactId;
+        handleObjectClick(id);
+      }
+    }
+
+    function handleObjectClick(id) {
+      if (id === 'bowl') {
+        strikeSingingBowl();
+      } else if (id === 'fan') {
+        cycleFanSpeed();
+      } else if (id === 'lamp') {
+        toggleFloorLamp();
+      } else if (id === 'diffuser') {
+        cycleDiffuserColor();
+      } else if (id === 'robot') {
+        toggleRobotVacuum();
+      } else if (id === 'tv') {
+        focusCamera('tv');
+        openPanel('mood');
+      } else if (id === 'orb') {
+        focusCamera('breath');
+        openPanel('breath');
+      } else if (id === 'xiaoqing') {
+        focusCamera('sofa');
+        const { total, label } = getMoodSummary();
+        const msg = total <= 5
+          ? `嗨！你目前的心情溫度計是 ${total} 分（${label}），狀態很不錯呢！想不想再記錄一下今天的心情，或抽一張正向能量小卡？`
+          : `辛苦了，看到你目前的心情溫度計是 ${total} 分（${label}）。我就在沙發上陪著你，我們一起慢慢檢視量表，找出讓自己舒服一點的小方法好嗎？`;
+        showDialogue('👩🏻', '小晴', '心理陪伴師・溫暖家人', msg, [
+          { label: '🌡️ 開啟心情溫度計', fn: () => openPanel('mood') },
+          { label: '🃏 抽正向小卡', fn: () => { openPanel('mood'); drawEnergyCard(); } }
+        ]);
+      } else if (id === 'aming') {
+        focusCamera('breath');
+        showDialogue('🧘🏻‍♂️', '阿明', '正念呼吸教練', '歡迎來到窗邊的呼吸角！把肩膀輕輕放下，跟著我與身旁的呼吸光球，一起吸氣、停留、緩慢吐氣。', [
+          { label: '🫧 開啟呼吸引導', fn: () => openPanel('breath') },
+          { label: '▶ 立即開始 4-7-8', fn: () => { openPanel('breath'); setBreathMode('478'); if (!appState.breathRunning) toggleBreathing(); } }
+        ]);
+      } else if (id === 'lele') {
+        focusCamera('bowl');
+        strikeSingingBowl();
+        showDialogue('🎵', '樂樂', '頌缽音療師', '聽聽看這聲頌缽的泛音餘韻……把注意力放在聲音從響亮到緩緩消失的過程，讓緊繃的思緒跟著音波一起散開。', [
+          { label: '🔔 開啟頌缽面板', fn: () => openPanel('bowl') },
+          { label: '🥁 再敲一聲', fn: () => strikeSingingBowl() }
+        ]);
+      } else if (id === 'cat') {
+        playCatPurr();
+        const q = CAT_QUOTES[Math.floor(Math.random() * CAT_QUOTES.length)];
+        showDialogue('🐱', '麻糬', '客廳療癒橘貓', q, []);
+      }
+    }
+
+    // =========================================================================
+    // 6. CORE FEATURE LOGIC (BSRS-5, BREATHING, SINGING BOWL, ENVIRONMENT)
+    // =========================================================================
+    function renderBSRSQuestions() {
+      const container = document.getElementById('bsrs-questions');
+      container.innerHTML = '';
+      BSRS_QUESTIONS.forEach(q => {
+        const div = document.createElement('div');
+        div.className = `p-3 rounded-2xl border ${q.isExtra ? 'bg-rose-50/70 border-rose-200' : 'bg-white/85 border-stone-200'}`;
+        let btns = '';
+        for (let v = 0; v <= 4; v++) {
+          const active = appState.bsrsScores[q.id] === v;
+          btns += `<button onclick="setBSRSScore(${q.id}, ${v})"
+            class="flex-1 py-1.5 rounded-lg text-xs font-medium transition ${active ? 'bg-amber-600 text-white shadow' : 'bg-stone-100 hover:bg-amber-100 text-stone-700'}">${v}</button>`;
+        }
+        div.innerHTML = `<div class="text-xs font-medium text-stone-800 mb-2">${q.text}</div><div class="flex gap-1.5">${btns}</div>`;
+        container.appendChild(div);
+      });
+      updateMoodUI();
+    }
+
+    function setBSRSScore(qId, val) {
+      appState.bsrsScores[qId] = val;
+      renderBSRSQuestions();
+      updateTVDisplay();
+      updateEnvDisplay();
+    }
+
+    function updateMoodUI() {
+      const { total, q6, label, color, advice } = getMoodSummary();
+      document.getElementById('mood-score-num').textContent = total;
+      const badge = document.getElementById('mood-badge');
+      badge.textContent = label;
+      badge.style.backgroundColor = color + '22';
+      badge.style.color = color;
+
+      const bar = document.getElementById('mood-bar-fill');
+      bar.style.width = `${Math.max(5, (total / 20) * 100)}%`;
+      bar.style.backgroundColor = color;
+
+      document.getElementById('mood-advice-text').textContent = advice;
+
+      const careBox = document.getElementById('mood-care-box');
+      const careMsg = document.getElementById('mood-care-msg');
+      if (q6 >= 2 || total >= 15) {
+        careBox.classList.remove('hidden');
+        careMsg.textContent = q6 >= 2
+          ? '我們注意到您在附加題勾選了較高的分數。請記得您非常重要，不需要獨自承受，現在就可以撥打 1925 安心專線，讓溫柔的專業人員陪您說說話。'
+          : '您最近的情緒負荷較高，建議尋求專業身心科或心理諮商資源，給自己多一點支持與休息空間。';
+      } else {
+        careBox.classList.add('hidden');
+      }
+
+      // Micro-actions
+      const actions = [
+        '喝一口溫熱的花草茶，感受杯子的溫度',
+        '跟著阿明完成 3 回合的 4-7-8 深呼吸',
+        '敲響一次 432Hz 頌缽，閉眼傾聽餘韻'
+      ];
+      const list = document.getElementById('micro-actions-list');
+      list.innerHTML = actions.map((a, idx) => `
+        <label class="flex items-center gap-2 text-xs text-stone-700 cursor-pointer bg-white/70 px-2.5 py-1.5 rounded-xl">
+          <input type="checkbox" onchange="if(this.checked){ playPositiveChord(); showToast('✨ 太棒了！完成一個溫柔的自我照顧行動'); }" class="accent-amber-600 rounded" />
+          <span>${a}</span>
+        </label>
+      `).join('');
+    }
+
+    function saveMoodRecord() {
+      const { total } = getMoodSummary();
+      appState.history.push(total);
+      if (appState.history.length > 20) appState.history.shift();
+      try {
+        localStorage.setItem('living_room_bsrs_history', JSON.stringify(appState.history));
+      } catch (e) {}
+      updateTVDisplay();
+      updateEnvDisplay();
+      playPositiveChord();
+      showToast(`✅ 已儲存本次量測 (${total} 分) 並同步更新至 3D 智慧電視與儀表板`);
+    }
+
+    function drawEnergyCard() {
+      const card = ENERGY_CARDS[Math.floor(Math.random() * ENERGY_CARDS.length)];
+      document.getElementById('energy-card-display').textContent = card;
+      playPositiveChord();
+    }
+
+    // --- Breathing Module ---
+    function setBreathMode(mode) {
+      appState.breathMode = mode;
+      resetBreathing();
+      document.querySelectorAll('.bmode-btn').forEach(b => {
+        b.className = 'bmode-btn bg-white text-stone-700 border border-stone-200 text-xs font-medium py-2 px-1 rounded-xl transition';
+      });
+      document.getElementById('bmode-' + mode).className = 'bmode-btn bg-amber-600 text-white text-xs font-medium py-2 px-1 rounded-xl transition';
+    }
+
+    function toggleBreathing() {
+      appState.breathRunning = !appState.breathRunning;
+      const btn = document.getElementById('btn-breath-toggle');
+      if (appState.breathRunning) {
+        btn.textContent = '⏸ 暫停呼吸引導';
+        btn.classList.replace('bg-teal-600', 'bg-amber-600');
+        const p = BREATH_MODES[appState.breathMode][appState.breathPhaseIdx];
+        playBreathCue(p.type);
+      } else {
+        btn.textContent = '▶ 繼續呼吸引導';
+        btn.classList.replace('bg-amber-600', 'bg-teal-600');
+      }
+    }
+
+    function resetBreathing() {
+      appState.breathRunning = false;
+      appState.breathPhaseIdx = 0;
+      appState.breathElapsed = 0;
+      appState.breathScale = 1.0;
+      document.getElementById('btn-breath-toggle').textContent = '▶ 開始呼吸引導';
+      document.getElementById('breath-phase-label').textContent = '準備開始';
+      document.getElementById('breath-timer-num').textContent = '--';
+      document.getElementById('breath-ring').style.strokeDashoffset = '326.7';
+    }
+
+    function stepBreathing(dt) {
+      if (!appState.breathRunning) {
+        appState.breathScale += (1.0 - appState.breathScale) * dt * 2;
+        return;
+      }
+      const phases = BREATH_MODES[appState.breathMode];
+      const phase = phases[appState.breathPhaseIdx];
+      appState.breathElapsed += dt;
+
+      if (appState.breathElapsed >= phase.dur) {
+        appState.breathElapsed = 0;
+        appState.breathPhaseIdx = (appState.breathPhaseIdx + 1) % phases.length;
+        if (appState.breathPhaseIdx === 0) {
+          appState.breathCycles++;
+          document.getElementById('breath-cycles').textContent = appState.breathCycles;
+        }
+        playBreathCue(phases[appState.breathPhaseIdx].type);
+      }
+
+      const cur = phases[appState.breathPhaseIdx];
+      const prog = Math.min(1, appState.breathElapsed / cur.dur);
+      const remain = Math.ceil(cur.dur - appState.breathElapsed);
+
+      document.getElementById('breath-phase-label').textContent = cur.name;
+      document.getElementById('breath-timer-num').textContent = remain + 's';
+      const ring = document.getElementById('breath-ring');
+      ring.style.stroke = cur.color;
+      ring.style.strokeDashoffset = (326.7 * (1 - prog)).toFixed(1);
+
+      // Compute smooth target scale for 3D Breathing Orb & A-Ming
+      let target = 1.0;
+      if (cur.type === 'inhale') target = 0.85 + prog * 0.65;
+      else if (cur.type === 'hold') target = 1.5;
+      else if (cur.type === 'exhale') target = 1.5 - prog * 0.65;
+      else target = 0.85;
+      appState.breathScale += (target - appState.breathScale) * Math.min(1, dt * 6);
+
+      if (breathingOrb) {
+        breathingOrb.material.color.set(cur.color);
+        breathingOrb.material.emissive.set(cur.color);
+        orbLight.color.set(cur.color);
+      }
+    }
+
+    // --- Singing Bowl Module ---
+    function setBowlFreq(freq) {
+      appState.bowlFreq = freq;
+      document.querySelectorAll('.freq-btn').forEach(b => {
+        const isSel = Number(b.dataset.freq) === freq;
+        b.className = isSel
+          ? 'freq-btn flex justify-between items-center px-3 py-2 rounded-xl border-2 border-amber-500 bg-amber-50 text-xs text-amber-900 font-medium transition'
+          : 'freq-btn flex justify-between items-center px-3 py-2 rounded-xl border border-stone-200 bg-white text-xs text-stone-700 hover:bg-amber-50 transition';
+      });
+      if (rubOscs.length > 0) {
+        rubOscs.forEach(o => o.osc.frequency.rampTo(freq * o.ratio, 0.25));
+      }
+      strikeSingingBowl();
+    }
+
+    function strikeSingingBowl() {
+      playSingingBowlSound(appState.bowlFreq);
+      appState.bowlVibration = 1.0;
+      appState.malletAnim = 1.0;
+      spawnWaveRing();
+      showToast(`🔔 敲響 ${appState.bowlFreq} Hz 西藏頌缽`);
+    }
+
+    function spawnWaveRing() {
+      const geo = new THREE.RingGeometry(0.22, 0.27, 40);
+      const mat = new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.85, side: THREE.DoubleSide });
+      const ring = new THREE.Mesh(geo, mat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(0.55, 0.84, 0.58);
+      ring.userData.life = 0;
+      scene.add(ring);
+      waveRings.push(ring);
+    }
+
+    async function toggleBowlRub() {
+      await ensureAudio();
+      appState.bowlRubbing = !appState.bowlRubbing;
+      const btn = document.getElementById('btn-rim-rub');
+      btn.textContent = appState.bowlRubbing ? '🌀 繞缽共鳴：開' : '🌀 繞缽共鳴：關';
+      btn.classList.toggle('bg-amber-700', appState.bowlRubbing);
+      if (rubGain) {
+        rubGain.gain.rampTo(appState.bowlRubbing ? 0.5 : 0, 0.8);
+      }
+    }
+
+    function setAutoBowl(sec) {
+      if (appState.autoBowlTimer) clearInterval(appState.autoBowlTimer);
+      appState.autoBowlInterval = sec;
+      [0, 8, 12].forEach(v => {
+        const b = document.getElementById('autobowl-' + v);
+        b.className = v === sec
+          ? 'autobowl-btn bg-stone-800 text-white text-xs py-1.5 rounded-lg'
+          : 'autobowl-btn bg-stone-100 text-stone-700 text-xs py-1.5 rounded-lg';
+      });
+      if (sec > 0) {
+        strikeSingingBowl();
+        appState.autoBowlTimer = setInterval(strikeSingingBowl, sec * 1000);
+      }
+    }
+
+    // --- Atmosphere & Smart Home Controls ---
+    function setAtmosphere(mode) {
+      appState.atmosphere = mode;
+      const presets = {
+        morning:   { sky: 0xbae6fd, fog: 0xfff5e6, dir: 0xfff1d6, dirInt: 1.2, hemi: 0.9, lamp: 0.5 },
+        afternoon: { sky: 0x7dd3fc, fog: 0xf0f9ff, dir: 0xffffff, dirInt: 1.35, hemi: 0.95, lamp: 0.3 },
+        sunset:    { sky: 0xfb923c, fog: 0xffedd5, dir: 0xfdba74, dirInt: 1.0, hemi: 0.65, lamp: 1.1 },
+        night:     { sky: 0x0f172a, fog: 0x1e293b, dir: 0x93c5fd, dirInt: 0.25, hemi: 0.3, lamp: 1.6 }
+      };
+      const p = presets[mode];
+      skyMesh.material.color.setHex(p.sky);
+      scene.fog.color.setHex(p.fog);
+      dirLight.color.setHex(p.dir);
+      dirLight.intensity = p.dirInt;
+      hemiLight.intensity = p.hemi;
+      if (appState.lampOn) lampLight.intensity = p.lamp;
+
+      ['morning', 'afternoon', 'sunset', 'night'].forEach(m => {
+        const b = document.getElementById('atmo-' + m);
+        b.className = m === mode
+          ? 'atmo-btn bg-amber-600 text-white text-xs py-2 rounded-xl font-medium transition'
+          : 'atmo-btn bg-white border border-stone-200 text-stone-700 text-xs py-2 rounded-xl font-medium transition';
+      });
+    }
+
+    function cycleFanSpeed() {
+      appState.fanSpeed = (appState.fanSpeed + 1) % 3;
+      const labels = ['關閉', '微風', '中速'];
+      document.getElementById('ctrl-fan').textContent = '🌀 吊扇：' + labels[appState.fanSpeed];
+      showToast('🌀 天花板吊扇切換為：' + labels[appState.fanSpeed]);
+    }
+
+    function toggleFloorLamp() {
+      appState.lampOn = !appState.lampOn;
+      lampLight.intensity = appState.lampOn ? (appState.atmosphere === 'night' ? 1.6 : 0.9) : 0;
+      document.getElementById('ctrl-lamp').textContent = '💡 立燈：' + (appState.lampOn ? '開啟' : '關閉');
+      showToast('💡 落地立燈已' + (appState.lampOn ? '開啟' : '關閉'));
+    }
+
+    function cycleDiffuserColor() {
+      appState.diffuserMode = (appState.diffuserMode + 1) % 3;
+      const modes = [
+        { name: '薰衣草', hex: 0xa855f7 },
+        { name: '佛手柑', hex: 0xf59e0b },
+        { name: '尤加利', hex: 0x14b8a6 }
+      ];
+      const m = modes[appState.diffuserMode];
+      diffuserLightMesh.material.color.setHex(m.hex);
+      document.getElementById('ctrl-diffuser').textContent = '💨 水氧機：' + m.name;
+      showToast('💨 香薰水氧機切換為：' + m.name + '柔光');
+    }
+
+    function toggleRobotVacuum() {
+      appState.robotRunning = !appState.robotRunning;
+      const led = robotVacuum.getObjectByName('rvLed');
+      if (led) led.material.color.setHex(appState.robotRunning ? 0x10b981 : 0xf59e0b);
+      document.getElementById('ctrl-robot').textContent = '🤖 掃地機：' + (appState.robotRunning ? '清掃中' : '已暫停');
+      showToast('🤖 掃地機器人' + (appState.robotRunning ? '繼續清掃' : '已暫停'));
+    }
+
+    // =========================================================================
+    // 7. UI NAVIGATION, DIALOGUE & CAMERA TRANSITIONS
+    // =========================================================================
+    function focusCamera(presetKey) {
+      const p = CAMERA_PRESETS[presetKey];
+      if (!p) return;
+      camLerp = {
+        startPos: camera.position.clone(),
+        endPos: p.pos.clone(),
+        startTarget: controls.target.clone(),
+        endTarget: p.target.clone(),
+        t: 0
+      };
+    }
+
+    function openPanel(name) {
+      appState.activePanel = name;
+      const panel = document.getElementById('side-panel');
+      panel.classList.remove('hidden');
+      panel.classList.add('flex');
+
+      ['mood', 'breath', 'bowl', 'env'].forEach(v => {
+        document.getElementById('view-' + v).classList.toggle('hidden', v !== name);
+        const nav = document.getElementById('nav-' + v);
+        nav.classList.toggle('bg-amber-600', v === name);
+        nav.classList.toggle('text-white', v === name);
+      });
+
+      const meta = {
+        mood:   { icon: '🌡️', title: '心情溫度計測量 (BSRS-5)' },
+        breath: { icon: '🫧', title: '正念調整呼吸引導' },
+        bowl:   { icon: '🔔', title: '西藏頌缽音療互動' },
+        env:    { icon: '🎛️', title: '客廳氛圍・家電與聲景' }
+      };
+      document.getElementById('panel-icon').textContent = meta[name].icon;
+      document.getElementById('panel-title').textContent = meta[name].title;
+    }
+
+    function togglePanel(name) {
+      if (appState.activePanel === name) closePanel();
+      else openPanel(name);
+    }
+
+    function closePanel() {
+      appState.activePanel = null;
+      const panel = document.getElementById('side-panel');
+      panel.classList.add('hidden');
+      panel.classList.remove('flex');
+      ['mood', 'breath', 'bowl', 'env'].forEach(v => {
+        const nav = document.getElementById('nav-' + v);
+        nav.classList.remove('bg-amber-600', 'text-white');
+      });
+    }
+
+    function showDialogue(avatar, name, role, text, actions) {
+      document.getElementById('dlg-avatar').textContent = avatar;
+      document.getElementById('dlg-name').textContent = name;
+      document.getElementById('dlg-role').textContent = role;
+      document.getElementById('dlg-text').textContent = text;
+      const actDiv = document.getElementById('dlg-actions');
+      actDiv.innerHTML = '';
+      actions.forEach(a => {
+        const b = document.createElement('button');
+        b.className = 'bg-amber-600 hover:bg-amber-700 text-white text-xs px-3 py-1.5 rounded-xl transition';
+        b.textContent = a.label;
+        b.onclick = () => { a.fn(); closeDialogue(); };
+        actDiv.appendChild(b);
+      });
+      document.getElementById('dialogue-box').classList.remove('hidden');
+    }
+
+    function closeDialogue() {
+      document.getElementById('dialogue-box').classList.add('hidden');
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      el.classList.remove('hidden');
+      el.classList.add('toast-anim');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 2800);
+    }
+
+    // =========================================================================
+    // RWD：依視窗尺寸 / 方向調整 3D 相機與渲染品質
+    // =========================================================================
+    function getViewportSize() {
+      return {
+        w: Math.max(1, window.innerWidth),
+        h: Math.max(1, window.innerHeight)
+      };
+    }
+
+    // 直向螢幕（寬 < 高）時放大視角，讓整個客廳仍能入鏡
+    function getResponsiveFov(aspect) {
+      if (aspect >= 1) return 46;
+      return Math.min(74, 46 + (1 - aspect) * 46);
+    }
+
+    function getResponsivePixelRatio() {
+      const cap = IS_SMALL_DEVICE ? 1.5 : 2;
+      return Math.min(window.devicePixelRatio || 1, cap);
+    }
+
+    let resizeRaf = null;
+    function onWindowResize() {
+      if (resizeRaf) cancelAnimationFrame(resizeRaf);
+      resizeRaf = requestAnimationFrame(() => {
+        const vp = getViewportSize();
+        camera.aspect = vp.w / vp.h;
+        camera.fov = getResponsiveFov(camera.aspect);
+        camera.updateProjectionMatrix();
+        renderer.setPixelRatio(getResponsivePixelRatio());
+        renderer.setSize(vp.w, vp.h);
+      });
+    }
+
+    // =========================================================================
+    // 8. MAIN ANIMATION LOOP
+    // =========================================================================
+    let frameCount = 0;
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const t = clock.getElapsedTime();
+      frameCount++;
+
+      // Smooth camera transition
+      if (camLerp) {
+        camLerp.t = Math.min(1, camLerp.t + dt * 1.9);
+        const ease = 1 - Math.pow(1 - camLerp.t, 3);
+        camera.position.lerpVectors(camLerp.startPos, camLerp.endPos, ease);
+        controls.target.lerpVectors(camLerp.startTarget, camLerp.endTarget, ease);
+        if (camLerp.t >= 1) camLerp = null;
+      }
+      controls.update();
+
+      // 1. Ceiling Fan
+      if (fanBladesGroup && appState.fanSpeed > 0) {
+        fanBladesGroup.rotation.y += dt * (appState.fanSpeed === 1 ? 2.2 : 5.2);
+      }
+
+      // 2. Real-time Wall Clock & Pendulum
+      const now = new Date();
+      const sec = now.getSeconds() + now.getMilliseconds() / 1000;
+      const min = now.getMinutes() + sec / 60;
+      const hr = (now.getHours() % 12) + min / 60;
+      if (clockSecHand) clockSecHand.rotation.z = -(sec / 60) * Math.PI * 2;
+      if (clockMinHand) clockMinHand.rotation.z = -(min / 60) * Math.PI * 2;
+      if (clockHourHand) clockHourHand.rotation.z = -(hr / 12) * Math.PI * 2;
+      if (clockPendulum) clockPendulum.rotation.z = Math.sin(t * 3.14) * 0.24;
+
+      // 3. Tea Steam & Diffuser Mist
+      steamParticles.forEach(sp => {
+        sp.position.y += dt * 0.14;
+        if (sp.position.y > 1.35) sp.position.y = 0.76;
+        sp.material.opacity = Math.max(0, 0.38 * (1 - (sp.position.y - 0.76) / 0.6));
+      });
+      diffuserParticles.forEach(mp => {
+        mp.position.y += dt * 0.22;
+        mp.position.x = Math.sin(t * 2 + mp.userData.phase) * 0.04;
+        if (mp.position.y > 1.1) mp.position.y = 0.28;
+        mp.material.opacity = Math.max(0, 0.4 * (1 - (mp.position.y - 0.28) / 0.85));
+      });
+
+      // 4. Sheer Curtains Gentle Sway
+      curtains.forEach(c => {
+        c.position.x = c.userData.baseX + Math.sin(t * 1.3 + c.userData.phase) * 0.04;
+        c.rotation.z = Math.sin(t * 1.1 + c.userData.phase) * 0.03;
+      });
+
+      // 5. Robot Vacuum Autonomous Path (Orbiting outside central rug)
+      if (robotVacuum && appState.robotRunning) {
+        robotAngle += dt * 0.24;
+        robotVacuum.position.x = 0.3 + Math.cos(robotAngle) * 3.85;
+        robotVacuum.position.z = 0.4 + Math.sin(robotAngle) * 3.25;
+        robotVacuum.rotation.y = -robotAngle;
+      }
+
+      // 6. Breathing Orb & Character Animations
+      stepBreathing(dt);
+      const bScale = appState.breathScale;
+      if (breathingOrb) {
+        breathingOrb.scale.set(bScale, bScale, bScale);
+        breathingHalo.scale.set(bScale * 1.25, bScale * 1.25, bScale * 1.25);
+        orbLight.intensity = 0.5 + bScale * 0.45;
+      }
+
+      // Characters subtle breathing & A-Ming synced breathing
+      if (charXiaoQing) {
+        charXiaoQing.position.y = 0.42 + Math.sin(t * 1.8) * 0.012;
+      }
+      if (charLeLe) {
+        charLeLe.position.y = 0.02 + Math.sin(t * 1.6 + 1) * 0.012;
+      }
+      if (charAMing) {
+        const chestScale = appState.breathRunning ? (0.94 + (bScale - 0.85) * 0.22) : (1 + Math.sin(t * 1.5) * 0.02);
+        const torso = charAMing.getObjectByName('torso');
+        if (torso) torso.scale.set(chestScale, 1, chestScale);
+      }
+      if (catMochi) {
+        const tail = catMochi.getObjectByName('catTail');
+        if (tail) tail.rotation.z = 0.8 + Math.sin(t * 2.8) * 0.25;
+      }
+
+      // 7. Singing Bowl Vibration, Mallet Strike & Expanding Sound Wave Rings
+      if (appState.bowlVibration > 0) {
+        appState.bowlVibration = Math.max(0, appState.bowlVibration - dt * 0.28);
+        singingBowlGroup.position.x = 0.55 + Math.sin(t * 60) * 0.004 * appState.bowlVibration;
+        bowlLight.intensity = appState.bowlVibration * 1.8;
+      } else if (appState.bowlRubbing) {
+        bowlLight.intensity = 0.7 + Math.sin(t * 3) * 0.25;
+        if (frameCount % 55 === 0) spawnWaveRing();
+      } else {
+        bowlLight.intensity = 0;
+      }
+
+      if (appState.malletAnim > 0) {
+        appState.malletAnim = Math.max(0, appState.malletAnim - dt * 3.5);
+        malletGroup.position.x = 0.32 - Math.sin(appState.malletAnim * Math.PI) * 0.14;
+      }
+
+      for (let i = waveRings.length - 1; i >= 0; i--) {
+        const r = waveRings[i];
+        r.userData.life += dt;
+        const s = 1 + r.userData.life * 4.2;
+        r.scale.set(s, s, s);
+        r.position.y += dt * 0.18;
+        r.material.opacity = Math.max(0, 0.85 * (1 - r.userData.life / 1.6));
+        if (r.userData.life >= 1.6) {
+          scene.remove(r);
+          r.geometry.dispose();
+          r.material.dispose();
+          waveRings.splice(i, 1);
+        }
+      }
+
+      // 8. Update Live 3D Displays
+      if (frameCount % 6 === 0) {
+        appState.breathHistory.push((bScale - 0.85) / 0.65);
+        if (appState.breathHistory.length > 60) appState.breathHistory.shift();
+        updateEnvDisplay();
+      }
+      if (frameCount % 2 === 0) {
+        updateOscilloscope(t);
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    // =========================================================================
+    // 9. PWA：Service Worker 註冊、安裝提示、版本更新、離線狀態
+    // =========================================================================
+    let deferredInstallPrompt = null;
+
+    function isStandalone() {
+      return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    }
+
+    function isIOS() {
+      return /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    }
+
+    // Android / Chrome / Edge：攔截安裝事件，改由自訂按鈕觸發
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      document.getElementById('btn-install').classList.remove('hidden');
+    });
+
+    window.addEventListener('appinstalled', () => {
+      deferredInstallPrompt = null;
+      document.getElementById('btn-install').classList.add('hidden');
+      showToast('🎉 已安裝到主畫面，下次可直接開啟！');
+    });
+
+    async function installPWA() {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        const { outcome } = await deferredInstallPrompt.userChoice;
+        if (outcome === 'accepted') document.getElementById('btn-install').classList.add('hidden');
+        deferredInstallPrompt = null;
+      } else if (isIOS()) {
+        showDialogue('📲', '加入主畫面', 'iPhone / iPad 安裝說明',
+          '請點 Safari 下方的「分享」按鈕 ⬆️，再選擇「加入主畫面」，即可像 App 一樣全螢幕開啟，離線也能使用。',
+          [{ label: '我知道了', fn: () => {} }]);
+      }
+    }
+
+    // iOS Safari 沒有 beforeinstallprompt，直接顯示安裝說明按鈕
+    if (isIOS() && !isStandalone()) {
+      document.getElementById('btn-install').classList.remove('hidden');
+    }
+
+    function registerServiceWorker() {
+      if (!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
+
+      navigator.serviceWorker.register('./sw.js', { scope: './' }).then((reg) => {
+        // 偵測新版本：新的 SW 安裝完成且已有舊版在控制頁面時，提示使用者更新
+        const promptUpdate = (worker) => {
+          showDialogue('✨', '有新版本', '心情溫度計已更新',
+            '新的版本已經下載完成，要現在重新載入使用最新內容嗎？',
+            [
+              { label: '立即更新', fn: () => worker.postMessage({ type: 'SKIP_WAITING' }) },
+              { label: '稍後再說', fn: () => {} }
+            ]);
+        };
+        if (reg.waiting && navigator.serviceWorker.controller) promptUpdate(reg.waiting);
+        reg.addEventListener('updatefound', () => {
+          const nw = reg.installing;
+          if (!nw) return;
+          nw.addEventListener('statechange', () => {
+            if (nw.state === 'installed' && navigator.serviceWorker.controller) promptUpdate(nw);
+          });
+        });
+      }).catch((err) => console.warn('Service Worker 註冊失敗：', err));
+
+      let refreshing = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (refreshing) return;
+        refreshing = true;
+        location.reload();
+      });
+    }
+
+    window.addEventListener('offline', () => showToast('📴 目前離線中，已切換為離線模式'));
+    window.addEventListener('online', () => showToast('📶 網路已恢復連線'));
+
+    // Start application on window load
+    window.onload = function () {
+      registerServiceWorker();
+      renderBSRSQuestions();
+      initThree();
+      animate();
+
+      // PWA 捷徑（App 圖示長按選單）：?panel=mood|breath|bowl|env 直接開啟對應面板
+      const startPanel = new URLSearchParams(location.search).get('panel');
+      if (['mood', 'breath', 'bowl', 'env'].includes(startPanel)) {
+        openPanel(startPanel);
+        const camKey = { mood: 'tv', breath: 'breath', bowl: 'bowl', env: 'panorama' }[startPanel];
+        focusCamera(camKey);
+      }
+    };
+  </script>
+</body>
+</html>
